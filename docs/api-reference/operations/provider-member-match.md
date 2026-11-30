@@ -583,14 +583,14 @@ HTTP/1.1 202 Accepted
 
 After validation, each submitted member is evaluated independently and lands in exactly one bucket. Per-member failures never fail the batch — problematic members are routed to `NonMatchedMembers`.
 
-**Treatment attestation.** The interop app checks the `Consent` part before the member match. A member whose attestation fails any check goes to `NonMatchedMembers` without a Patient search, and the output does not say which check failed. The attestation must:
+**Treatment attestation.** The interop app checks the `Consent` part before the member match. A member whose attestation fails any check goes to `NonMatchedMembers` without a Patient search, and the output does not say which check failed. The interop app logs it (see [Errors](#errors)). The attestation must:
 
 - have `status` = `active`
 - not have `provision.type` = `deny`. A missing `provision` or `provision.type` passes, since the profile makes both optional
 - be in force now when `provision.period` is present:
-  - from `start`, or from any time when `start` is absent
-  - through `end`, or forever when `end` is absent. A bare-date `end` covers its whole day
-  - a bound that is not a full date or instant, such as `2026` or `2026-01`, fails
+  - from `start`, or from any time when `start` is absent. A `start` without a time, such as `2026` or `2026-06`, counts from its first day
+  - through `end`, or forever when `end` is absent. An `end` without a time covers its whole day, month or year
+  - a bound that cannot be read fails
 - name the submitted `MemberPatient` in `Consent.patient`, as `Patient/<MemberPatient.id>` or by an `identifier` equal to one of `MemberPatient.identifier` on `system` and `value`
 - carry the caller's `hl7-b2b` `organization_id` as a `performer[].identifier` or `organization[].identifier`, equal on `system` and `value`. A literal reference such as `Organization/123` does not count
 
@@ -637,7 +637,7 @@ GET /fhir/Consent
   &provision-type=deny
 ```
 
-`IDSCL` marks any disclosure consent, so a result whose `pdex-consent-api-purpose` codes name only other APIs (for example `payer-to-payer`) is ignored: a Payer-to-Payer decision does not constrain Provider Access. The search cannot express dates, so each result is then checked against its `provision.period`: a deny counts from `start`, forever when `end` is absent, and through the end of `end`'s day when present (a bare date is inclusive); a deny with no period counts. A deny that has ended, or whose `start` is still ahead, does not constrain. Any `Consent` that passes both checks constrains the member to `ConsentConstrainedMembers`. Revocations (`provision.type = "permit"`) do not surface in the query and therefore do not block. If the opt-out query itself fails (non-2xx), the member fails safe to `ConsentConstrainedMembers`.
+`IDSCL` marks any disclosure consent, so a result whose `pdex-consent-api-purpose` codes name only other APIs (for example `payer-to-payer`) is ignored: a Payer-to-Payer decision does not constrain Provider Access. The search cannot express dates, so each result is then checked against its `provision.period`: a deny counts from `start`, forever when `end` is absent, and through the whole day, month or year `end` names when it has no time; a deny with no period counts. A deny that has ended, or whose `start` is still ahead, does not constrain. Any `Consent` that passes both checks constrains the member to `ConsentConstrainedMembers`. Revocations (`provision.type = "permit"`) do not surface in the query and therefore do not block. If the opt-out query itself fails (non-2xx), the member fails safe to `ConsentConstrainedMembers`.
 
 ## Group lifecycle
 
@@ -658,6 +658,6 @@ The scan filters on `_profile=<pdex-treatment-relationship,pdex-member-no-match-
 | 500 | Status | Background processing failed; generic `OperationOutcome` returned (real cause in interop-app logs) |
 | 500 | Kick-off / status / cancel | Upstream Aidbox read or write failed transiently |
 
-Individual member failures route to `NonMatchedMembers` and do not fail the batch. The interop app logs an exception while evaluating a member as `evaluate-member/error`. It records no reason for the other failures, such as a failed attestation or no match.
+Individual member failures route to `NonMatchedMembers` and do not fail the batch. The interop app logs the reason for each one as `match-async/member-reason`, with the task id and the member's 0-based position in the request, for example `Invalid treatment attestation: caller` or `No member match found`. An exception while evaluating a member is also logged as `evaluate-member/error`.
 
 After a `MatchedMembers` Group is returned, the provider uses its id with [`$davinci-data-export`](davinci-data-export.md) to pull the matched patients' clinical data. Architectural context lives in the [Provider Access API](../../interop-apis/provider-access.md) pillar.
