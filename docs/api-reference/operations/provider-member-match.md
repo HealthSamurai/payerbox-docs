@@ -210,7 +210,7 @@ The request body is a `Parameters` resource with one or more `MemberBundle` entr
 | Direction | Parameter | Type | Cardinality | Description |
 |---|---|---|---|---|
 | IN | `MemberBundle` | part group | 1..* | One per submitted member; contains `MemberPatient`, `CoverageToMatch`, `Consent`, optional `CoverageToLink` |
-| IN | `MemberBundle.MemberPatient` | Patient | 1..1 | [HRex Patient Demographics](https://hl7.org/fhir/us/davinci-hrex/StructureDefinition/hrex-patient-demographics). Matching requires `name[0].family`, `name[0].given[0]`, and a full `birthDate`; `gender`, the US Core `birthsex` extension, and `identifier` are optional (see [Matching behavior](#matching-behavior)). `Consent.patient` names this Patient by `id` or `identifier` |
+| IN | `MemberBundle.MemberPatient` | Patient | 1..1 | [HRex Patient Demographics](https://hl7.org/fhir/us/davinci-hrex/StructureDefinition/hrex-patient-demographics). Matching requires `name[0].family`, `name[0].given[0]`, and a full `birthDate`; `gender`, the US Core `birthsex` extension, and `identifier` are optional (see [Matching behavior](#matching-behavior)) |
 | IN | `MemberBundle.CoverageToMatch` | Coverage | 1..1 | [HRex Coverage](https://hl7.org/fhir/us/davinci-hrex/StructureDefinition/hrex-coverage). Matching requires the member ID (`identifier` typed `v2-0203#MB`), `subscriberId`, or both. `payor[0].reference` resolves `managingEntity` |
 | IN | `MemberBundle.Consent` | Consent | 1..1 | [Provider Treatment Relationship Consent](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-provider-treatment-relationship-consent.html). Checked before matching (see [Matching behavior](#matching-behavior)) |
 | IN | `MemberBundle.CoverageToLink` | Coverage | 0..1 | HRex Coverage |
