@@ -583,7 +583,7 @@ HTTP/1.1 202 Accepted
 
 After validation, each submitted member is evaluated independently and lands in exactly one bucket. Per-member failures never fail the batch — problematic members are routed to `NonMatchedMembers`.
 
-**Treatment attestation.** The interop app checks the `Consent` part before the member match. A member whose attestation fails any check goes to `NonMatchedMembers` without a Patient search, and the output does not say which check failed. The interop app logs it (see [Errors](#errors)). The attestation must:
+**Treatment attestation.** The interop app checks the `Consent` part before the member match. A member whose attestation fails any check goes to `NonMatchedMembers` without a Patient search, and the output does not say which check failed. The interop app logs it as `match-async/member-reason`. The attestation must:
 
 - have `status` = `active`
 - not have `provision.type` = `deny`. A missing `provision` or `provision.type` passes, since the profile makes both optional
@@ -592,7 +592,7 @@ After validation, each submitted member is evaluated independently and lands in 
   - through `end`, or forever when `end` is absent. An `end` without a time covers its whole day, month or year
   - a bound that cannot be read fails
 - name the submitted `MemberPatient` in `Consent.patient`, as `Patient/<MemberPatient.id>` or by an `identifier` equal to one of `MemberPatient.identifier` on `system` and `value`
-- carry the caller's `hl7-b2b` `organization_id` as a `performer[].identifier` or `organization[].identifier`, equal on `system` and `value`. A literal reference such as `Organization/123` does not count
+- carry the caller's `hl7-b2b` `organization_id` as a `performer[].identifier` or `organization[].identifier`, equal on `system` and `value`
 
 **Member match.** Deterministic: the payer Patient must match the submitted demographics **and** be the beneficiary of a Coverage with the submitted member ID or `subscriberId`. Demographics alone never match, following the HRex rule that a deterministic match requires the member ID or subscriber ID at a minimum. [`$bulk-member-match`](bulk-member-match.md#matching-behavior) uses the same algorithm.
 
