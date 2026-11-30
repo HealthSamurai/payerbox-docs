@@ -658,6 +658,6 @@ The scan filters on `_profile=<pdex-treatment-relationship,pdex-member-no-match-
 | 500 | Status | Background processing failed; generic `OperationOutcome` returned (real cause in interop-app logs) |
 | 500 | Kick-off / status / cancel | Upstream Aidbox read or write failed transiently |
 
-Individual member failures route to `NonMatchedMembers` and do not fail the batch. The interop app logs the reason for each one as `match-async/member-reason`, with the task id and the member's 0-based position in the request, for example `Invalid treatment attestation: caller` or `No member match found`. An exception while evaluating a member is also logged as `evaluate-member/error`.
+Individual member failures route to `NonMatchedMembers` and do not fail the batch. The interop app logs the reason for each one as `match-async/member-reason` with the task id, for example `Invalid treatment attestation: caller` or `No member match found`. An exception while evaluating a member is also logged as `evaluate-member/error`.
 
 After a `MatchedMembers` Group is returned, the provider uses its id with [`$davinci-data-export`](davinci-data-export.md) to pull the matched patients' clinical data. Architectural context lives in the [Provider Access API](../../interop-apis/provider-access.md) pillar.
