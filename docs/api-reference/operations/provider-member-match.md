@@ -212,7 +212,7 @@ The request body is a `Parameters` resource with one or more `MemberBundle` entr
 | IN | `MemberBundle` | part group | 1..* | One per submitted member; contains `MemberPatient`, `CoverageToMatch`, `Consent`, optional `CoverageToLink` |
 | IN | `MemberBundle.MemberPatient` | Patient | 1..1 | [HRex Patient Demographics](https://hl7.org/fhir/us/davinci-hrex/StructureDefinition/hrex-patient-demographics). Matching requires `name[0].family`, `name[0].given[0]`, and a full `birthDate`; `gender`, the US Core `birthsex` extension, and `identifier` are optional (see [Matching behavior](#matching-behavior)) |
 | IN | `MemberBundle.CoverageToMatch` | Coverage | 1..1 | [HRex Coverage](https://hl7.org/fhir/us/davinci-hrex/StructureDefinition/hrex-coverage). Matching requires the member ID (`identifier` typed `v2-0203#MB`), `subscriberId`, or both. `payor[0].reference` resolves `managingEntity` |
-| IN | `MemberBundle.Consent` | Consent | 1..1 | [Provider Treatment Relationship Consent](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-provider-treatment-relationship-consent.html); attestation accepted when `status = "active"` |
+| IN | `MemberBundle.Consent` | Consent | 1..1 | [Provider Treatment Relationship Consent](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-provider-treatment-relationship-consent.html). Checked before matching (see [Matching behavior](#matching-behavior)) |
 | IN | `MemberBundle.CoverageToLink` | Coverage | 0..1 | HRex Coverage |
 | OUT (kick-off) | — | — | — | `202 Accepted` with `Content-Location` header pointing at the status URL |
 
@@ -233,7 +233,7 @@ Prefer: respond-async
       "name": "MemberBundle",
       "part": [
         {"name": "MemberPatient", "resource": {
-          "resourceType": "Patient",
+          "resourceType": "Patient", "id": "test-member-001",
           "name": [{"family": "Johnson", "given": ["Robert"]}],
           "gender": "male", "birthDate": "1952-07-25"
         }},
@@ -245,7 +245,7 @@ Prefer: respond-async
         }},
         {"name": "Consent", "resource": {
           "resourceType": "Consent", "status": "active",
-          "scope": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/consentscope", "code": "treatment"}]},
+          "scope": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/consentscope", "code": "patient-privacy"}]},
           "category": [
             {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "IDSCL"}]},
             {"coding": [{"system": "http://loinc.org", "code": "64292-6"}]}
@@ -253,6 +253,7 @@ Prefer: respond-async
           "patient": {"reference": "Patient/test-member-001"},
           "dateTime": "2026-01-15T10:00:00Z",
           "performer": [{"identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "1982947230"}, "display": "Test Provider"}],
+          "provision": {"type": "permit", "period": {"start": "2026-01-01"}},
           "policyRule": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "OPTIN"}]}
         }}
       ]
@@ -261,7 +262,7 @@ Prefer: respond-async
       "name": "MemberBundle",
       "part": [
         {"name": "MemberPatient", "resource": {
-          "resourceType": "Patient",
+          "resourceType": "Patient", "id": "test-member-002",
           "name": [{"family": "Williams", "given": ["Sarah"]}],
           "gender": "female", "birthDate": "1985-03-12"
         }},
@@ -273,7 +274,7 @@ Prefer: respond-async
         }},
         {"name": "Consent", "resource": {
           "resourceType": "Consent", "status": "active",
-          "scope": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/consentscope", "code": "treatment"}]},
+          "scope": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/consentscope", "code": "patient-privacy"}]},
           "category": [
             {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "IDSCL"}]},
             {"coding": [{"system": "http://loinc.org", "code": "64292-6"}]}
@@ -281,6 +282,7 @@ Prefer: respond-async
           "patient": {"reference": "Patient/test-member-002"},
           "dateTime": "2026-01-15T10:00:00Z",
           "performer": [{"identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "1982947230"}, "display": "Test Provider"}],
+          "provision": {"type": "permit", "period": {"start": "2026-01-01"}},
           "policyRule": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "OPTIN"}]}
         }}
       ]
@@ -289,26 +291,27 @@ Prefer: respond-async
       "name": "MemberBundle",
       "part": [
         {"name": "MemberPatient", "resource": {
-          "resourceType": "Patient",
+          "resourceType": "Patient", "id": "test-member-unknown",
           "name": [{"family": "Unknown", "given": ["Nobody"]}],
           "gender": "male", "birthDate": "2000-01-01"
         }},
         {"name": "CoverageToMatch", "resource": {
           "resourceType": "Coverage", "status": "active",
           "subscriberId": "SUB-999",
-          "beneficiary": {"reference": "Patient/test-member-001"},
+          "beneficiary": {"reference": "Patient/test-member-unknown"},
           "payor": [{"reference": "Organization/test-payer-001"}]
         }},
         {"name": "Consent", "resource": {
           "resourceType": "Consent", "status": "active",
-          "scope": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/consentscope", "code": "treatment"}]},
+          "scope": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/consentscope", "code": "patient-privacy"}]},
           "category": [
             {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "IDSCL"}]},
             {"coding": [{"system": "http://loinc.org", "code": "64292-6"}]}
           ],
-          "patient": {"reference": "Patient/test-member-001"},
+          "patient": {"reference": "Patient/test-member-unknown"},
           "dateTime": "2026-01-15T10:00:00Z",
           "performer": [{"identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "1982947230"}, "display": "Test Provider"}],
+          "provision": {"type": "permit", "period": {"start": "2026-01-01"}},
           "policyRule": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "OPTIN"}]}
         }}
       ]
@@ -580,6 +583,17 @@ HTTP/1.1 202 Accepted
 
 After validation, each submitted member is evaluated independently and lands in exactly one bucket. Per-member failures never fail the batch — problematic members are routed to `NonMatchedMembers`.
 
+**Treatment attestation.** The interop app checks the `Consent` part before the member match. A member whose attestation fails any check goes to `NonMatchedMembers` without a Patient search, and the output does not say which check failed. The interop app logs it as `match-async/member-reason`. The attestation must:
+
+- have `status` = `active`
+- not have `provision.type` = `deny`. A missing `provision` or `provision.type` passes, since the profile makes both optional
+- be in force now when `provision.period` is present:
+  - from `start`, or from any time when `start` is absent. A `start` without a time, such as `2026` or `2026-06`, counts from its first day
+  - through `end`, or forever when `end` is absent. An `end` without a time covers its whole day, month or year
+  - a bound that cannot be read fails
+- name the submitted `MemberPatient` in `Consent.patient`, as `Patient/<MemberPatient.id>` or by an `identifier` equal to one of `MemberPatient.identifier` on `system` and `value`
+- carry the caller's `hl7-b2b` `organization_id` as a `performer[].identifier` or `organization[].identifier`, equal on `system` and `value`
+
 **Member match.** Deterministic: the payer Patient must match the submitted demographics **and** be the beneficiary of a Coverage with the submitted member ID or `subscriberId`. Demographics alone never match, following the HRex rule that a deterministic match requires the member ID or subscriber ID at a minimum. [`$bulk-member-match`](bulk-member-match.md#matching-behavior) uses the same algorithm.
 
 Demographics, from the submitted `MemberPatient`:
@@ -613,8 +627,6 @@ Each search removes candidates with conflicting `Patient.identifier` values (see
 
 Every search reads all result pages. A search that exceeds the page cap (50 pages) or fails gives no match, and the member goes to `NonMatchedMembers`.
 
-**Treatment attestation.** Accepted when the `Consent` part is present and `Consent.status = "active"`. There is no deeper verification of the attestation claim itself.
-
 **Opt-out check.** After a successful match, the interop app searches the matched Patient's Consents. PDex 2.1.0 requires only the `IDSCL` category on a provider consent, and the PDex 2.2.0 draft adds the `provider-access` code from the `pdex-consent-api-purpose` CodeSystem, so the search accepts either:
 
 ```http
@@ -625,7 +637,7 @@ GET /fhir/Consent
   &provision-type=deny
 ```
 
-`IDSCL` marks any disclosure consent, so a result whose `pdex-consent-api-purpose` codes name only other APIs (for example `payer-to-payer`) is ignored: a Payer-to-Payer decision does not constrain Provider Access. The search cannot express dates, so each result is then checked against its `provision.period`: a deny counts from `start`, forever when `end` is absent, and through the end of `end`'s day when present (a bare date is inclusive); a deny with no period counts. A deny that has ended, or whose `start` is still ahead, does not constrain. Any `Consent` that passes both checks constrains the member to `ConsentConstrainedMembers`. Revocations (`provision.type = "permit"`) do not surface in the query and therefore do not block. If the opt-out query itself fails (non-2xx), the member fails safe to `ConsentConstrainedMembers`.
+`IDSCL` marks any disclosure consent, so a result whose `pdex-consent-api-purpose` codes name only other APIs (for example `payer-to-payer`) is ignored: a Payer-to-Payer decision does not constrain Provider Access. The search cannot express dates, so each result is then checked against its `provision.period`: a deny counts from `start`, forever when `end` is absent, and through the whole day, month or year `end` names when it has no time; a deny with no period counts. A deny that has ended, or whose `start` is still ahead, does not constrain. Any `Consent` that passes both checks constrains the member to `ConsentConstrainedMembers`. Revocations (`provision.type = "permit"`) do not surface in the query and therefore do not block. If the opt-out query itself fails (non-2xx), the member fails safe to `ConsentConstrainedMembers`.
 
 ## Group lifecycle
 
@@ -646,6 +658,6 @@ The scan filters on `_profile=<pdex-treatment-relationship,pdex-member-no-match-
 | 500 | Status | Background processing failed; generic `OperationOutcome` returned (real cause in interop-app logs) |
 | 500 | Kick-off / status / cancel | Upstream Aidbox read or write failed transiently |
 
-Individual member failures (validation issues, exceptions while evaluating one member) route to `NonMatchedMembers` with a reason recorded in `Task` logs — they do not fail the batch.
+Individual member failures route to `NonMatchedMembers` and do not fail the batch. The interop app logs the reason for each one as `match-async/member-reason` with the task id, for example `Invalid treatment attestation: caller` or `No member match found`. An exception while evaluating a member is also logged as `evaluate-member/error`.
 
 After a `MatchedMembers` Group is returned, the provider uses its id with [`$davinci-data-export`](davinci-data-export.md) to pull the matched patients' clinical data. Architectural context lives in the [Provider Access API](../../interop-apis/provider-access.md) pillar.

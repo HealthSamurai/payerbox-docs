@@ -98,7 +98,7 @@ Money fields are stripped from `ExplanationOfBenefit` and `Coverage` at the fiel
 
 ### `$provider-member-match`
 
-v2 only. The provider submits one or more `MemberBundle` parameters — each carrying a `MemberPatient` (demographics), `CoverageToMatch`, and a `Consent` (treatment-relationship attestation). The `Consent` must conform to the [HRex Consent profile](https://hl7.org/fhir/us/davinci-hrex/StructureDefinition-hrex-consent.html) — `meta.profile`, `provision.period`, source, and two actors (`performer` for the member's payer and `IRCP` recipient for the requesting provider) are required. The kick-off returns `202 Accepted` with a `Content-Location`; when polled, the manifest points at an ndjson `Parameters` resource holding up to three inline `Group` resources (`MatchedMembers`, `NonMatchedMembers`, `ConsentConstrainedMembers`).
+v2 only. The provider submits one or more `MemberBundle` parameters, each carrying a `MemberPatient` (demographics), `CoverageToMatch`, and a `Consent` that attests the treatment relationship ([Provider Treatment Relationship Consent](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-provider-treatment-relationship-consent.html)). The interop app checks the attestation before matching. It must be active and in force, must not be a deny, must name the `MemberPatient`, and must carry the caller's organization identifier in `performer` or `organization`. A member whose attestation fails goes to `NonMatchedMembers`. The full rules are in [Matching behavior](../api-reference/operations/provider-member-match.md#matching-behavior). The kick-off returns `202 Accepted` with a `Content-Location`; when polled, the manifest points at an ndjson `Parameters` resource holding up to three inline `Group` resources (`MatchedMembers`, `NonMatchedMembers`, `ConsentConstrainedMembers`).
 
 {% tabs %}
 {% tab title="Request" %}
@@ -111,43 +111,24 @@ Prefer: respond-async
 {
   "resourceType": "Parameters",
   "parameter": [{
-    "name": "MemberBundle",
-    "part": [
+    "name": "MemberBundle", "part": [
       {"name": "MemberPatient", "resource": {
-        "resourceType": "Patient",
-        "name": [{"family": "Smith", "given": ["John"]}],
-        "gender": "male", "birthDate": "1970-05-15"
+        "resourceType": "Patient", "id": "patient-1",
+        "name": [{"family": "Smith", "given": ["John"]}], "gender": "male", "birthDate": "1970-05-15"
       }},
       {"name": "CoverageToMatch", "resource": {
-        "resourceType": "Coverage", "status": "active",
-        "beneficiary": {"reference": "Patient/patient-1"},
-        "payor": [{"reference": "Organization/payer-org-1"}]
+        "resourceType": "Coverage", "status": "active", "subscriberId": "SUB-001",
+        "beneficiary": {"reference": "Patient/patient-1"}, "payor": [{"reference": "Organization/payer-org-1"}]
       }},
       {"name": "Consent", "resource": {
-        "resourceType": "Consent",
-        "meta": {"profile": ["http://hl7.org/fhir/us/davinci-hrex/StructureDefinition/hrex-consent"]},
-        "status": "active",
+        "resourceType": "Consent", "status": "active",
         "scope": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/consentscope", "code": "patient-privacy"}]},
         "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "IDSCL"}]}],
-        "patient": {"reference": "Patient/patient-1"},
-        "performer": [{"reference": "Patient/patient-1"}],
-        "sourceReference": {"reference": "http://example.org/DocumentReference/consent-doc-1"},
-        "policy": [{"uri": "http://hl7.org/fhir/us/davinci-hrex/StructureDefinition-hrex-consent.html#regular"}],
-        "provision": {
-          "type": "permit",
-          "period": {"start": "2026-01-01", "end": "2027-01-01"},
-          "actor": [
-            {
-              "role": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/provenance-participant-type", "code": "performer"}]},
-              "reference": {"identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "9999999953"}, "display": "Member health plan"}
-            },
-            {
-              "role": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ParticipationType", "code": "IRCP"}]},
-              "reference": {"identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "0123456789"}, "display": "Requesting provider"}
-            }
-          ],
-          "action": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/consentaction", "code": "disclose"}]}]
-        }
+        "patient": {"reference": "Patient/patient-1"}, "dateTime": "2026-01-15T10:00:00Z",
+        "performer": [{"identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "1234567893"}, "display": "Attending practitioner"}],
+        "organization": [{"identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "0123456789"}, "display": "Requesting provider"}],
+        "provision": {"type": "permit", "period": {"start": "2026-01-01"}},
+        "policyRule": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "OPTIN"}]}
       }}
     ]
   }]
