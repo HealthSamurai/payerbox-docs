@@ -357,6 +357,14 @@ Its `scope` lists every type `$davinci-data-export` can export (see [Provider Ac
 Write the `Client` through `/fhir` (`PUT /fhir/Client/<id>` or a `POST /fhir` transaction Bundle), not through the Aidbox base endpoint. With `BOX_FHIR_CORRECT_AIDBOX_FORMAT` enabled (the Payerbox default), the token builder reads the extension in Aidbox's internal union format (`value: {"Reference": …}`), and only `/fhir` converts `valueReference` / `valueUri` / `valueCoding` into it. A `PUT /Client/<id>` with the same body succeeds and tokens are still issued, but without `extensions.hl7-b2b`.
 {% endhint %}
 
+#### Access for B2B clients
+
+A B2B client needs no `AccessPolicy` of its own. The Interop app registers the policies that a client with the `hl7-b2b` claim uses: the Interop operations, polling and cancelling `$export-status`, and reading and searching `Group` (without `_include`, `_revinclude` or chained parameters). The native `$export` is not granted. Exports go through [`$davinci-data-export`](operations/davinci-data-export.md), which applies the consent, financial-field, drug-claim and lookback filters.
+
+{% hint style="warning" %}
+Do not give a B2B client an `AccessPolicy` of its own (such as `engine: allow`), and do not approve it as a FHIR App Portal backend service. Policies add up, and either one grants the native `$export` or direct reads that skip those filters.
+{% endhint %}
+
 #### Identifier systems
 
 `organization_id` is a single string in `<system-uri>#<value>` form, split on the **last** `#`. Any identifier system works: NPI, NAIC, or CARIN BB `payerid`.

@@ -153,37 +153,7 @@ Content-Type: application/fhir+json
 }
 ```
 
-Then the access policies, through the Aidbox base endpoint:
-
-```http
-POST /
-Content-Type: application/json
-
-{
-  "resourceType": "Bundle",
-  "type": "transaction",
-  "entry": [
-    {
-      "request": {"method": "PUT", "url": "/AccessPolicy/allow-test-payer-client"},
-      "resource": {
-        "resourceType": "AccessPolicy",
-        "id": "allow-test-payer-client",
-        "engine": "allow",
-        "link": [{"resourceType": "Client", "id": "test-payer-client"}]
-      }
-    },
-    {
-      "request": {"method": "PUT", "url": "/AccessPolicy/allow-test-provider-client"},
-      "resource": {
-        "resourceType": "AccessPolicy",
-        "id": "allow-test-provider-client",
-        "engine": "allow",
-        "link": [{"resourceType": "Client", "id": "test-provider-client"}]
-      }
-    }
-  ]
-}
-```
+The clients need no access policy of their own: the Interop app grants B2B clients access to its operations (see [Access for B2B clients](../authentication.md#access-for-b2b-clients)).
 
 </details>
 
