@@ -19,7 +19,7 @@ The kick-off endpoint is owned by Payerbox's interop app; status polling, output
 
 ## Auth
 
-SMART Backend Services and Client Credentials. The caller's OAuth client must be allowed to read the Group and the resource types referenced by `_type` (and their referenced resources, since Aidbox `$export` chases references). See [Authentication](../authentication.md).
+SMART Backend Services and Client Credentials. A B2B client needs no access policy of its own (see [Access for B2B clients](../authentication.md#access-for-b2b-clients)); the token's `system/` scopes limit which resource types are exported. See [Authentication](../authentication.md).
 
 `payertopayer` gates the opt-in export on the [UDAP HL7 B2B `organization_id` claim](../authentication.md#hl7-b2b-authorization-extension-udap); the interop app fails closed with `401` when the caller's token carries no such claim.
 

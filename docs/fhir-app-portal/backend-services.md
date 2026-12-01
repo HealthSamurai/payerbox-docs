@@ -8,6 +8,10 @@ description: >-
 
 A Backend Services client is non-interactive: a server authenticates with the `client_credentials` grant, no user involved. Use it for bulk export and server-to-server access. Register one from the **Backend Services** section of the [Developer Portal](developer-portal.md) dashboard.
 
+{% hint style="info" %}
+Provider Access and Payer-to-Payer partners are B2B clients, not portal backend services. Register them as described in [Registering a B2B client](../api-reference/authentication.md#registering-a-b2b-client); they need no access policy of their own.
+{% endhint %}
+
 ## Register a Backend Service
 
 1. From the dashboard, click **Register New** under **Backend Services**

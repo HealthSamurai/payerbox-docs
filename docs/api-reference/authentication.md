@@ -349,10 +349,10 @@ Write the `Client` through `/fhir` (`PUT /fhir/Client/<id>` or a `POST /fhir` tr
 
 #### Access for B2B clients
 
-A B2B client needs no `AccessPolicy` of its own. The Interop app registers the policies that a client with the `hl7-b2b` claim uses: the Interop operations, polling and cancelling `$export-status`, and reading and searching `Group` (without `_include`, `_revinclude` or chained parameters). The native `$export` is not granted. Exports go through [`$davinci-data-export`](operations/davinci-data-export.md), which applies the consent, financial-field, drug-claim and lookback filters.
+A B2B client needs no `AccessPolicy` of its own. The Interop app registers the policies that a client with the `hl7-b2b` claim uses: the Interop operations, polling and cancelling `$export-status`, and reading and searching `Group` (without `_include`, `_revinclude`, `_has` or chained parameters). The native `$export` is not granted. Exports go through [`$davinci-data-export`](operations/davinci-data-export.md), which applies the consent, financial-field, drug-claim and lookback filters.
 
 {% hint style="warning" %}
-Do not give a B2B client an `AccessPolicy` of its own (such as `engine: allow`), and do not approve it as a FHIR App Portal backend service. Policies add up, and either one grants the native `$export` or direct reads that skip those filters.
+Do not give a B2B client an `AccessPolicy` of its own (such as `engine: allow`), and do not approve it as a FHIR App Portal backend service. Policies add up, and either one grants the native `$export` or direct reads that skip those filters. If you created one under earlier versions of this page (for example `allow-test-payer-client`, `allow-test-provider-client`), delete it with `DELETE /AccessPolicy/<id>`.
 {% endhint %}
 
 #### Identifier systems
@@ -377,7 +377,7 @@ Operations that read the claim:
 | [`$provider-member-match`](operations/provider-member-match.md) | Caller identity |
 | [`$davinci-data-export`](operations/davinci-data-export.md) (`payertopayer`) | Gates the opt-in export and resolves the requesting payer |
 
-A non-admin caller without the claim gets `403` from the member-match operations and `401` from `$davinci-data-export`.
+A non-admin caller without the claim gets `403` from Aidbox. If its own access policy lets the request through, the interop app answers `403` from the member-match operations and `401` from `$davinci-data-export`.
 
 #### Claim missing from an issued token
 
@@ -460,7 +460,7 @@ Content-Type: application/json
 }
 ```
 
-An access policy must grant the client access to whatever resources it will read or write.
+An access policy must grant the client access to whatever resources it will read or write. B2B clients are the exception: see [Access for B2B clients](#access-for-b2b-clients).
 
 ### Token request
 
