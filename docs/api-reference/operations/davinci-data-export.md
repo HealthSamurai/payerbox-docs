@@ -19,7 +19,7 @@ The kick-off endpoint is owned by Payerbox's interop app; status polling, output
 
 ## Auth
 
-SMART Backend Services and Client Credentials. The caller's OAuth client must be allowed to read the Group and the resource types referenced by `_type` (and their referenced resources, since Aidbox `$export` chases references). The export carries only the types the token's scope reads. Claims need `system/ExplanationOfBenefit.read`, which `system/*.read` does not grant (see [Provider Access and Payer-to-Payer scopes](../authentication.md#provider-access-and-payer-to-payer-scopes)). See [Authentication](../authentication.md).
+SMART Backend Services and Client Credentials. A B2B client needs no access policy of its own (see [Access for B2B clients](../authentication.md#access-for-b2b-clients)). The export carries only the types the token's scope reads. Claims need `system/ExplanationOfBenefit.read`, which `system/*.read` does not grant (see [Provider Access and Payer-to-Payer scopes](../authentication.md#provider-access-and-payer-to-payer-scopes)). See [Authentication](../authentication.md).
 
 `provider-download` is limited to the organization the Group belongs to. The interop app compares the caller's [UDAP HL7 B2B `organization_id` claim](../authentication.md#hl7-b2b-authorization-extension-udap) with the identifiers recorded on the Group (every `Group.identifier` entry, plus `characteristic.valueReference.identifier` of the `match` characteristic that `$provider-member-match` writes) and requires the same `system` and `value`. Any other caller gets `403`, including a caller whose token has no such claim and any caller of a Group that records no identifier. The check runs before the Group's `active` flag and profile are looked at.
 

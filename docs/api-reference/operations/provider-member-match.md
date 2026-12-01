@@ -14,13 +14,13 @@ The operation is **always asynchronous** and follows the [FHIR Bulk Data kick-of
 
 Request and Response examples on this page reference this dataset. Load it first to reproduce them.
 
-Load it in two passes from the Aidbox REST Console: FHIR resources and `Client` through `/fhir`, `AccessPolicy` through the Aidbox base endpoint.
+Load it from the Aidbox REST Console through `/fhir`.
 
 <details>
 
 <summary>Click to view test dataset bundle JSON</summary>
 
-First, the FHIR resources and the clients. Each `Client` carries the `client-hl7B2b` extension pointing at the Organization whose NPI it presents, and goes through `/fhir` (see [Registering a B2B client](../authentication.md#registering-a-b2b-client)):
+The FHIR resources and the clients. Each `Client` carries the `client-hl7B2b` extension pointing at the Organization whose NPI it presents, and goes through `/fhir` (see [Registering a B2B client](../authentication.md#registering-a-b2b-client)):
 
 ```http
 POST /fhir
