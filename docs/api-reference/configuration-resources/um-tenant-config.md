@@ -27,13 +27,56 @@ The `guidingcare` connector is scheduled for deprecation. See [Choosing a connec
 </thead>
 <tbody>
 <tr><td><code>connector</code></td><td>1..1</td><td>code</td><td><code>guidingcare</code> or <code>pas-passthrough</code>. Any other value invalidates the config</td></tr>
+<tr><td><code>services.conceptMap</code></td><td>1..1</td><td>string</td><td>Canonical URL of the plan's service-code &rarr; reviewer <code>ConceptMap</code>, resolved by <code>url</code> and never by id</td></tr>
+<tr><td><code>services.code</code></td><td>1..1</td><td>string</td><td>The target code that names this UM system in that map</td></tr>
 <tr><td><code>insurer.reference</code></td><td>0..1</td><td>string</td><td>Organization reference matched against <code>Claim.insurer</code></td></tr>
 <tr><td><code>insurer.identifier.system</code></td><td>0..1</td><td>uri</td><td>Identifier system matched against the submitted insurer Organization</td></tr>
 <tr><td><code>insurer.identifier.value</code></td><td>0..1</td><td>string</td><td>Identifier value</td></tr>
 </tbody>
 </table>
 
+A request is routed by its service codes first and by its insurer second. Both halves are optional: with `services` only, this UM system is reached by the codes it reviews; with `insurer` only, by the payer whose requests it reviews in full; with both, by either. A request no config answers is reviewed by the payer itself.
+
 Identifier match is attempted first and requires the insurer `Organization` to be present in the submitted Bundle. Reference match compares the last two path segments, so `Organization/payer-1` and `http://example.org/fhir/Organization/payer-1` are equivalent.
+
+### The service-code map
+
+One `ConceptMap` per plan, shared by every UM system the plan delegates to: each names it by canonical in `services.conceptMap` and names itself in `services.code`. One group per code system, and `target.code` is the `UMTenantConfig` id of the reviewer.
+
+```json
+{
+  "resourceType": "ConceptMap",
+  "id": "um-route",
+  "url": "http://payer-1.example.org/ConceptMap/um-route",
+  "status": "active",
+  "group": [
+    {
+      "source": "http://www.ama-assn.org/go/cpt",
+      "target": "http://payer-1.example.org/CodeSystem/um-reviewer",
+      "unmapped": { "mode": "fixed", "code": "payer-1-self", "display": "Reviewed by the plan" },
+      "element": [
+        { "code": "0002U", "target": [{ "code": "payer-1-um", "equivalence": "equivalent" }] },
+        { "code": "0003U", "target": [{ "code": "payer-1-um", "equivalence": "equivalent" }] }
+      ]
+    },
+    {
+      "source": "https://www.nubc.org/CodeSystem/RevenueCodes",
+      "target": "http://payer-1.example.org/CodeSystem/um-reviewer",
+      "unmapped": { "mode": "fixed", "code": "payer-1-self", "display": "Reviewed by the plan" },
+      "element": [
+        { "code": "0124", "target": [{ "code": "payer-1-um", "equivalence": "equivalent" }] }
+      ]
+    }
+  ]
+}
+```
+
+- **A destination with no config is the plan itself.** `payer-1-self` above has no `UMTenantConfig`, and that is how a map says "these services are reviewed here". `group.unmapped` with `mode: "fixed"` is what every unlisted code resolves to.
+- **Procedure and revenue codes are separate pools.** Revenue codes (`Claim.item.revenue`) are looked up in the revenue groups, procedure codes (`Claim.item.productOrService`, and the service codings of CRD orders) in the others. A map with no revenue group is never routed by a revenue code, and a four-digit revenue code never matches a procedure code that reads the same.
+- **Revenue codes are normalised to four NUBC digits** on both sides, so `124`, `0124` and `00124` are one code. Procedure codes are matched as written.
+- **Every coding takes part.** All codings of a claim line or an order are looked up, exactly matched `(system, code)` first across every group, then by bare code. A code two groups send to two reviewers is a contradiction in the map: requests touching it are refused, every other code of the map keeps working.
+- Targets with equivalence `unmatched` or `disjoint` are ignored.
+- A request whose lines or orders belong to **different** reviewers is refused with a `business-rule` outcome asking for them to be submitted separately. A follow-up (`update`, `cancel`, an attachment) is not re-routed: it inherits the reviewer of the authorization it changes, so editing the map never splits an authorization in flight.
 
 ## Endpoint and delivery policy
 
@@ -84,6 +127,49 @@ Each header entry needs exactly one of `value` or `valueEnv`.
 
 Secrets are always referenced by environment-variable name. There is no element that stores a secret value.
 
+## Where each leg lives
+
+`endpoint` is the channel to the UM system — its own base URL, and the auth, headers, timeouts and delivery policy every leg borrows. `pas`, `dtr` and `crd` say only where each leg lives, so a UM system that serves PAS at its root needs none of them.
+
+<table>
+<colgroup>
+<col style="width: 30%"><col style="width: 8%"><col style="width: 10%"><col style="width: 52%">
+</colgroup>
+<thead>
+<tr><th>Element</th><th>Card.</th><th>Type</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>pas.baseUrl</code></td><td>0..1</td><td>string</td><td>Base for <code>Claim/$submit</code>, <code>Claim/$inquire</code> and <code>$submit-attachment</code>. Defaults to <code>endpoint.baseUrl</code>. No trailing slash</td></tr>
+<tr><td><code>pas.operations.name</code></td><td>1..1</td><td>string</td><td><code>submit</code>, <code>inquire</code> or <code>submit-attachment</code></td></tr>
+<tr><td><code>pas.operations.url</code></td><td>1..1</td><td>string</td><td>Absolute URL, or a path appended to <code>pas.baseUrl</code>. An operation nobody names keeps the conformant default (<code>/Claim/$submit</code>, <code>/Claim/$inquire</code>, <code>/$submit-attachment</code>)</td></tr>
+<tr><td><code>dtr.baseUrl</code></td><td>0..1</td><td>string</td><td>Base for <code>Questionnaire/$questionnaire-package</code>, <code>Questionnaire/$next-question</code> and the <code>Questionnaire</code> / <code>ValueSet</code> searches. Absent: the plan's own Aidbox answers DTR for this reviewer's services. No trailing slash</td></tr>
+<tr><td><code>dtr.canonicalPrefixes</code></td><td>0..*</td><td>string</td><td>Questionnaire canonical prefixes this UM system owns. A DTR request naming one is routed here without looking at service codes</td></tr>
+<tr><td><code>crd.baseUrl</code></td><td>0..1</td><td>string</td><td>The vendor's CDS base; a hook is forwarded to <code>{baseUrl}/cds-services/{hook}</code>. No trailing slash</td></tr>
+<tr><td><code>crd.questionnaire</code></td><td>0..1</td><td>string</td><td>For a UM system with no CRD service: every order it reviews is answered "authorization needed" with this questionnaire canonical</td></tr>
+<tr><td><code>notification.clientId</code></td><td>0..1</td><td>string</td><td>The Aidbox Client this UM system authenticates as when it posts a decision notification</td></tr>
+</tbody>
+</table>
+
+How each leg behaves follows from which of its fields are set:
+
+<table>
+<colgroup>
+<col style="width: 14%"><col style="width: 43%"><col style="width: 43%">
+</colgroup>
+<thead>
+<tr><th>Leg</th><th>Set</th><th>Absent</th></tr>
+</thead>
+<tbody>
+<tr><td>PAS</td><td>Delivered to this UM system by the <code>connector</code></td><td><code>pas.baseUrl</code> falls back to <code>endpoint.baseUrl</code></td></tr>
+<tr><td>DTR</td><td><code>dtr.baseUrl</code> &mdash; <code>$questionnaire-package</code> and <code>$next-question</code> are forwarded to the vendor</td><td>The plan's own Aidbox serves the questionnaire, as for a service nobody delegates</td></tr>
+<tr><td>CRD</td><td><code>crd.baseUrl</code> &mdash; the hook, narrowed to this reviewer's orders, is forwarded to its CDS service. <code>crd.questionnaire</code> only &mdash; those orders are answered locally with that questionnaire</td><td>The orders go to the plan's Decision Service like any other</td></tr>
+</tbody>
+</table>
+
+A CRD hook carrying orders for several reviewers is split: each reviewer receives only its own orders, and the plan's Decision Service the rest. An order whose own codings name two reviewers cannot be split and stops the hook.
+
+DTR has one entry for every questionnaire, `/fhir/dtr/Questionnaire/...`: the reviewer follows from the canonical the request names (`dtr.canonicalPrefixes`) and then from its order codes. `/fhir/um/{id}/Questionnaire/...` names the reviewer explicitly.
+
 ## Transform
 
 <table>
@@ -109,7 +195,7 @@ Secrets are always referenced by environment-variable name. There is no element 
 </tbody>
 </table>
 
-The transform elements above are consumed by the `guidingcare` connector. `pas-passthrough` forwards the PAS Bundle unchanged and uses only routing, endpoint and `inquireRefresh`.
+The transform elements above are consumed by the `guidingcare` connector. `pas-passthrough` forwards the PAS Bundle unchanged and uses only routing, endpoint, the leg addresses and `inquireRefresh`.
 
 ### ConceptMap names
 
@@ -144,9 +230,9 @@ A `ConceptMap` group may declare `unmapped` with `mode: "fixed"` to supply a def
   "resourceType": "UMTenantConfig",
   "id": "payer-1-um",
   "connector": "pas-passthrough",
-  "insurer": {
-    "reference": "Organization/payer-1",
-    "identifier": { "system": "http://hl7.org/fhir/sid/us-npi", "value": "1234567893" }
+  "services": {
+    "conceptMap": "http://payer-1.example.org/ConceptMap/um-route",
+    "code": "payer-1-um"
   },
   "endpoint": {
     "baseUrl": "https://um.example.org/fhir",
@@ -160,10 +246,23 @@ A `ConceptMap` group may declare `unmapped` with `mode: "fixed"` to supply a def
       "scopeEnv": "UM_PAYER1_SCOPE"
     }
   },
+  "pas": {
+    "baseUrl": "https://um.example.org/fhir/pas",
+    "operations": [
+      { "name": "submit", "url": "https://submit.example.org/fhir/claim/$submit" }
+    ]
+  },
+  "dtr": {
+    "baseUrl": "https://um.example.org/fhir/dtr",
+    "canonicalPrefixes": ["http://um.example.org/Questionnaire/"]
+  },
+  "crd": { "questionnaire": "http://um.example.org/Questionnaire/general-prior-auth" },
   "insurerReference": "Organization/payer-1",
   "inquireRefresh": true
 }
 ```
+
+This UM system is reached by the service codes that name `payer-1-um` in the plan's route map, rather than by `Claim.insurer`. It serves PAS under `/fhir/pas` but answers `$submit` on another host, has its own DTR endpoint, and has no CRD service — so the orders it reviews are answered locally with the questionnaire above.
 
 {% endtab %}
 {% tab title="guidingcare" %}
@@ -249,6 +348,8 @@ Each config compiles to `ready` or `invalid`. An `invalid` config is excluded fr
 <tr><td>Environment variable named by <code>clientSecretEnv</code>, <code>valueEnv</code> or a header <code>valueEnv</code> not set</td><td>Gap — invalid</td></tr>
 <tr><td><code>oauth2-client-credentials</code> with neither <code>clientId</code> nor <code>clientIdEnv</code></td><td>Gap — invalid</td></tr>
 <tr><td>Referenced <code>ConceptMap</code> missing or not compilable</td><td>Gap — invalid</td></tr>
+<tr><td><code>services</code> present without <code>services.code</code></td><td>Warning — config stays ready, but nothing is routed to it by service code</td></tr>
+<tr><td><code>services.conceptMap</code> not readable</td><td>Warning — config stays ready; routing by code starts working once the map is there</td></tr>
 <tr><td><code>defaults.authRequester</code> absent</td><td>Warning — config stays ready; delivery fails unless the request supplies the value</td></tr>
 </tbody>
 </table>
