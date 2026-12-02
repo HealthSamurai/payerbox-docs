@@ -21,6 +21,8 @@ The kick-off endpoint is owned by Payerbox's interop app; status polling, output
 
 SMART Backend Services and Client Credentials. The caller's OAuth client must be allowed to read the Group and the resource types referenced by `_type` (and their referenced resources, since Aidbox `$export` chases references). See [Authentication](../authentication.md).
 
+`provider-download` is limited to the organization the Group belongs to. The interop app compares the caller's [UDAP HL7 B2B `organization_id` claim](../authentication.md#hl7-b2b-authorization-extension-udap) with the identifiers recorded on the Group (every `Group.identifier` entry, plus `characteristic.valueReference.identifier` of the `match` characteristic that `$provider-member-match` writes) and requires the same `system` and `value`. Any other caller gets `403`, including a caller whose token has no such claim and any caller of a Group that records no identifier. The check runs before the Group's `active` flag and profile are looked at.
+
 `payertopayer` gates the opt-in export on the [UDAP HL7 B2B `organization_id` claim](../authentication.md#hl7-b2b-authorization-extension-udap); the interop app fails closed with `401` when the caller's token carries no such claim.
 
 ## Kick-off
@@ -135,6 +137,21 @@ Content-Type: application/fhir+json
     "severity": "error",
     "code": "login",
     "diagnostics": "payertopayer export requires the caller UDAP hl7-b2b organization_id claim; it is missing"
+  }]
+}
+```
+{% endtab %}
+{% tab title="Response (not the Group's organization)" %}
+```http
+HTTP/1.1 403 Forbidden
+Content-Type: application/fhir+json
+
+{
+  "resourceType": "OperationOutcome",
+  "issue": [{
+    "severity": "error",
+    "code": "forbidden",
+    "diagnostics": "Group/<id> is not accessible to the caller"
   }]
 }
 ```
@@ -318,6 +335,7 @@ HTTP/1.1 202 Accepted
 | 400 | Kick-off (interop) | Caller `_typeFilter` naming `ExplanationOfBenefit` |
 | 400 | Kick-off (interop) | `_since` after `_until` |
 | 401 | Kick-off (interop) | `payertopayer` export whose access token carries no UDAP HL7 B2B `organization_id` claim; the opt-in gate fails closed |
+| 403 | Kick-off (interop) | `provider-download` export of a Group whose identifiers do not include the caller's UDAP HL7 B2B `organization_id`, or by a caller without that claim |
 | 422 | Kick-off (interop) | `exportType` is a recognized Da Vinci canonical this server does not yet translate |
 | 422 | Kick-off (interop) | Group `meta.profile` incompatible with `exportType` |
 | 422 | Kick-off (interop) | Group is inactive |

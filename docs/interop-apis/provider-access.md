@@ -34,7 +34,11 @@ PDex keeps two patterns for delivering Provider Access data. For **CMS-0057-F co
 
 ### v1 — Payer-attributed Group export
 
-The payer maintains an attribution roster mapping each in-network provider to the members the payer considers attributed to that provider, as one `Group` per provider. The payer creates and updates these Groups through the FHIR API; Payerbox does not build or sync the roster. Each Group must carry the [`pdex-provider-group`](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-pdex-provider-group.html) profile in `meta.profile`, otherwise the export is rejected with `422`. The provider calls `$davinci-data-export` against its Group:
+The payer maintains an attribution roster mapping each in-network provider to the members the payer considers attributed to that provider, as one `Group` per provider. The payer creates and updates these Groups through the FHIR API; Payerbox does not build or sync the roster. Each Group must carry the [`pdex-provider-group`](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-pdex-provider-group.html) profile in `meta.profile`, otherwise the export is rejected with `422`.
+
+Each Group must also name its provider in `Group.identifier`: the profile has an `npi` slice (system `http://hl7.org/fhir/sid/us-npi`) and a `tin` slice (system `urn:oid:2.16.840.1.113883.4.4`) for this. Payerbox exports a Group only to a client whose [`organization_id` claim](../api-reference/authentication.md#hl7-b2b-authorization-extension-udap) equals one of these identifiers, on both system and value, and answers `403` otherwise. The claim carries a single identifier, so a client registered by NPI cannot export a Group that carries only the TIN; put both on the Group when providers may register by either.
+
+The provider calls `$davinci-data-export` against its Group:
 
 ```
 POST <base>/fhir/Group/<group-id>/$davinci-data-export
