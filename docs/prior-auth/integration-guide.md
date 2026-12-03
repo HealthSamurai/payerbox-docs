@@ -1447,7 +1447,7 @@ A delivery, abbreviated to the ClaimResponse. The first entry describes the even
 - `TrackingId` is the `Claim.identifier` of the initial request, also after an update.
 - Give each `Content` resource its own `id` and keep it when you resend, so a repeated call does not store the document twice. If that `id` is already attached to the request, the call is refused with 422 (`duplicate`): the document arrived, do not send it again.
 - Send `DocumentReference.type`.
-- The host tells you whether links are accepted besides base64, and its limits on size, count and file types.
+- Send documents as base64 in `attachment.data`. Links in `attachment.url` work only if the host enables them. A request body is limited to 64 MB.
 - `Final` is `true` by default: the request goes back to review, and `disposition`, `preAuthRef` and `communicationRequest` are removed from the ClaimResponse. With `false` the ClaimResponse stays as it is; use it for all but the last of several calls.
 - A request with a final decision (`outcome` = `complete`) takes no more attachments: 422 (`business-rule`).
 
