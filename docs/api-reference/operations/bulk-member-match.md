@@ -12,13 +12,13 @@ The operation is **always asynchronous** and follows the [FHIR Bulk Data kick-of
 
 Request and Response examples on this page reference this dataset. Load it first to reproduce them.
 
-Load it in two passes from the Aidbox REST Console: FHIR resources and `Client` through `/fhir`, `AccessPolicy` through the Aidbox base endpoint.
+Load it from the Aidbox REST Console through `/fhir`.
 
 <details>
 
 <summary>Click to view test dataset bundle JSON</summary>
 
-First, the FHIR resources and the clients. Each `Client` carries the `client-hl7B2b` extension pointing at the Organization whose NPI it presents, and goes through `/fhir` (see [Registering a B2B client](../authentication.md#registering-a-b2b-client)):
+The FHIR resources and the clients. Each `Client` carries the `client-hl7B2b` extension pointing at the Organization whose NPI it presents, and goes through `/fhir` (see [Registering a B2B client](../authentication.md#registering-a-b2b-client)):
 
 ```http
 POST /fhir
@@ -153,37 +153,7 @@ Content-Type: application/fhir+json
 }
 ```
 
-Then the access policies, through the Aidbox base endpoint:
-
-```http
-POST /
-Content-Type: application/json
-
-{
-  "resourceType": "Bundle",
-  "type": "transaction",
-  "entry": [
-    {
-      "request": {"method": "PUT", "url": "/AccessPolicy/allow-test-payer-client"},
-      "resource": {
-        "resourceType": "AccessPolicy",
-        "id": "allow-test-payer-client",
-        "engine": "allow",
-        "link": [{"resourceType": "Client", "id": "test-payer-client"}]
-      }
-    },
-    {
-      "request": {"method": "PUT", "url": "/AccessPolicy/allow-test-provider-client"},
-      "resource": {
-        "resourceType": "AccessPolicy",
-        "id": "allow-test-provider-client",
-        "engine": "allow",
-        "link": [{"resourceType": "Client", "id": "test-provider-client"}]
-      }
-    }
-  ]
-}
-```
+The clients need no access policy of their own: the Interop app grants B2B clients access to its operations (see [Access for B2B clients](../authentication.md#access-for-b2b-clients)).
 
 </details>
 
@@ -504,6 +474,7 @@ Body (single ndjson line, formatted for readability):
         "meta": {"profile": ["http://hl7.org/fhir/us/davinci-pdex/StructureDefinition/pdex-member-match-group"]},
         "active": true, "type": "person", "actual": true,
         "code": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS", "code": "match"}]},
+        "identifier": [{"system": "http://hl7.org/fhir/sid/us-npi", "value": "5555555555"}],
         "managingEntity": {
           "identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "5555555555"},
           "reference": "Organization/test-payer-001"
@@ -588,7 +559,7 @@ Body (single ndjson line, formatted for readability):
 {% endtab %}
 {% endtabs %}
 
-`MatchedMembers` and `ConsentConstrainedMembers` carry the requesting payer's identifier in `managingEntity.identifier` and `characteristic[0].valueReference.identifier`: the `{system, value}` parsed from the hl7-b2b `organization_id` claim. The literal `Organization/<id>` reference is added when the responding payer has an Organization registered with that identifier. The example uses an NPI system, but any registered system works. `Patient.identifier` entries submitted on `MemberPatient` only narrow match candidates (see [Matching behavior](#matching-behavior)) and come back only on the contained submitted Patient.
+`MatchedMembers` and `ConsentConstrainedMembers` carry the requesting payer's identifier in `managingEntity.identifier` and `characteristic[0].valueReference.identifier`: the `{system, value}` parsed from the hl7-b2b `organization_id` claim. `MatchedMembers` also carries it in `Group.identifier`, so the requesting payer can [find its Groups](../authentication.md#reading-and-finding-groups) with `GET /fhir/Group?identifier=<system>|<value>`. The literal `Organization/<id>` reference is added when the responding payer has an Organization registered with that identifier. The example uses an NPI system, but any registered system works. `Patient.identifier` entries submitted on `MemberPatient` only narrow match candidates (see [Matching behavior](#matching-behavior)) and come back only on the contained submitted Patient.
 
 A contained submitted Patient is the `MemberPatient` as submitted, with its id replaced by `submitted-N` and `meta.versionId`, `meta.lastUpdated`, and `meta.security` removed, as FHIR requires for contained resources.
 
