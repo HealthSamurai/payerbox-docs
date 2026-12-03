@@ -4,7 +4,7 @@
 
 ![Connecting party and Payerbox: CRD, DTR and PAS calls](../../assets/prior-auth/payerbox-prior-auth-calls.svg)
 
-Payerbox answers a payer's prior authorization APIs under the [CMS Interoperability and Prior Authorization Final Rule (CMS-0057-F)](../compliance/cms-0057.md). This guide shows every call a connecting party makes, each with a request and the response Payerbox returns, and how onboarding and testing run. Values that belong to one installation, such as base URLs, are in that installation's host profile (Appendix B). The field-level reference is the [Payerbox API reference](../api-reference/operations/README.md).
+Payerbox answers a payer's prior authorization APIs under the [CMS Interoperability and Prior Authorization Final Rule (CMS-0057-F)](../compliance/cms-0057.md). This guide shows every call a connecting party makes, each with a request and the response Payerbox returns, and how onboarding and testing run. Values that belong to one installation, such as base URLs, come from the Payerbox host (section 2, "What you exchange with the host"). The field-level reference is the [Payerbox API reference](../api-reference/operations/README.md).
 
 Terms used throughout:
 
@@ -13,7 +13,7 @@ Terms used throughout:
 - **[CRD](crd.md)** (Coverage Requirements Discovery): while a clinician orders, the EHR asks Payerbox whether the service is covered and needs prior authorization.
 - **[DTR](dtr/README.md)** (Documentation Templates and Rules): the EHR fetches the questionnaire for the documentation the authorization needs, and the clinician completes it.
 - **[PAS](pas.md)** (Prior Authorization Support): the EHR submits the prior authorization request and gets the decision.
-- **`<base>`**: the base URL of one Payerbox environment, from the host profile.
+- **`<base>`**: the base URL of one Payerbox environment, from the host.
 
 **What is supported.** Anything that neither this guide nor the Payerbox API reference describes is not supported, unless the Payerbox host confirms it in writing during onboarding.
 
@@ -51,11 +51,11 @@ CRD hook requests are `application/json`. DTR and PAS requests are `application/
 | `order-dispatch` | `order-dispatch-crd` | The order is sent to a performer, for example a supplier of durable medical equipment |
 | `appointment-book` | `appointment-book-crd` | An appointment is booked |
 
-The host can limit which hooks are enabled. Discovery lists the enabled ones with the prefetch each asks for (section 3); a call to a hook that is not enabled returns 404. The host profile says whether discovery needs a token.
+The host can limit which hooks are enabled. Discovery lists the enabled ones with the prefetch each asks for (section 3); a call to a hook that is not enabled returns 404. The host tells you whether discovery needs a token.
 
 ### Register your keys
 
-1. Publish your public keys as a JSON Web Key Set at a URL Payerbox can reach (JWK Set URL, JKU), or send the key set itself. A URL is preferred: Payerbox refreshes the keys from it. Each key carries `kty`, `kid` and `"use": "sig"`; RSA keys also `n` and `e`, EC keys `crv`, `x` and `y`. A token request signed with a key that lacks `"use": "sig"` is refused.
+1. Publish your public keys as a JSON Web Key Set at a URL Payerbox can reach (JWK Set URL, JKU). Payerbox refreshes the keys from it. Each key carries `kty`, `kid` and `"use": "sig"`; RSA keys also `n` and `e`, EC keys `crv`, `x` and `y`. A token request signed with a key that lacks `"use": "sig"` is refused.
 2. Send the JKU to the host. The host registers your system as a client and sends back its `client_id`.
 3. If your JWTs carry a `jku` header, it must equal the registered JKU character for character.
 4. To rotate a key, publish the new key, keep the old one until the switch is done, then remove it.
@@ -87,7 +87,7 @@ JWT header and claims:
 - `exp`: no more than 5 minutes ahead.
 - `jti`: unique for every request. A replayed JWT is refused.
 
-The `scope` parameter is required: without it Payerbox returns 400 with `{"message": "no scope provided"}`. The host gives the value to send (worksheet A6).
+The `scope` parameter is required: without it Payerbox returns 400 with `{"message": "no scope provided"}`. The host gives the value to send.
 
 {% tabs %}
 {% tab title="Request" %}
@@ -121,7 +121,7 @@ Every DTR and PAS call carries the token as `Authorization: Bearer <access token
 
 ### Authenticate the CRD hook call
 
-The host profile says which of the two applies:
+The host tells you which of the two applies:
 
 - **Payerbox access token.** The hook request carries `Authorization: Bearer <access token>`, obtained as above.
 - **JWT signed by your EHR for each hook request,** as CDS Hooks describes. Claims: `iss` = your FHIR server's base URL, `aud` = the CDS service URL being called, `sub` = your `client_id`, plus `exp`, `iat` and `jti`. Payerbox verifies it against the JKU you register for hooks.
@@ -132,7 +132,24 @@ The host profile says which of the two applies:
 
 - **Per-client access.** The host's access policies allow each connecting party only the operations it calls. Any other call is refused with 403. The `scope` value in the token request does not widen this.
 - **Required headers.** The host can require headers on every CRD hook call. A call without them is refused with 400 before any coverage rule runs.
-- **Network.** TLS, an allowlist of source IP addresses and client certificates are set up by the host on its network; the host profile lists which apply.
+- **Network.** TLS, an allowlist of source IP addresses and client certificates are set up by the host on its network; the host tells you which apply.
+
+### What you exchange with the host
+
+You send the host:
+
+- your JKU for test and production
+- for hook JWTs signed by your EHR: the JKU for those JWTs and your FHIR server base URL
+- source IP addresses and a client certificate, if the host requires them
+- for decision notifications: your HTTPS endpoint and the name of its authentication header
+- a technical contact
+
+The host sends you:
+
+- `<base>` for test and production
+- your `client_id` and the `scope` value
+- test members with their coverage, and the service codes to test (section 7)
+- the answers to every "the host tells you" in this guide
 
 ## 3. CRD
 
@@ -338,7 +355,7 @@ When the host's coverage rules report that they cannot evaluate the order:
 
 ## 4. DTR
 
-Either the DTR SMART app launched from the EHR shows the questionnaire, or your own DTR client calls the package operation. The host profile says which the host offers.
+Either the DTR SMART app launched from the EHR shows the questionnaire, or your own DTR client calls the package operation. The host tells you which it offers.
 
 {% tabs %}
 {% tab title="Request" %}
@@ -986,6 +1003,7 @@ A request that fails validation is refused and nothing is stored (section 6).
 - Payerbox keeps the resource ids you send. Use ids that are unique across senders, such as UUIDs; the short ids in these examples are for reading only.
 - Set `Claim.id` yourself and keep it: `Claim/$inquire` and updates need it. If you leave it out, Payerbox assigns one and returns it in `ClaimResponse.request`.
 - Identify practitioners by NPI (National Provider Identifier) and organizations by NPI and TIN (Taxpayer Identification Number), as the PAS profiles define.
+- In `Claim.insurer`, send the identifier the host gives for the health plan.
 - `careTeam.provider` references a PractitionerRole or an Organization, not a Practitioner, and each `careTeam` entry carries the `careTeamClaimScope` extension, as the PAS Claim profile requires.
 - The completed QuestionnaireResponse is in the bundle, referenced from `Claim.supportingInfo`, and declares `http://hl7.org/fhir/us/core/StructureDefinition/us-core-questionnaireresponse` in `meta.profile`. Without that profile the request is refused with 400.
 - Every reference must resolve to a bundle entry or to a resource the host already has. A QuestionnaireResponse from DTR that keeps its `qr-context` references to the order and the coverage needs those resources in the bundle; otherwise the request is refused with 422.
@@ -1429,6 +1447,7 @@ A delivery, abbreviated to the ClaimResponse. The first entry describes the even
 - `TrackingId` is the `Claim.identifier` of the initial request, also after an update.
 - Give each `Content` resource its own `id` and keep it when you resend, so a repeated call does not store the document twice. If that `id` is already attached to the request, the call is refused with 422 (`duplicate`): the document arrived, do not send it again.
 - Send `DocumentReference.type`.
+- Send documents as base64 in `attachment.data`. Links in `attachment.url` work only if the host enables them. A request body is limited to 64 MB.
 - `Final` is `true` by default: the request goes back to review, and `disposition`, `preAuthRef` and `communicationRequest` are removed from the ClaimResponse. With `false` the ClaimResponse stays as it is; use it for all but the last of several calls.
 - A request with a final decision (`outcome` = `complete`) takes no more attachments: 422 (`business-rule`).
 
@@ -1619,14 +1638,11 @@ Each operation's own error cases are on its page in the Payerbox API reference.
 
 ## 7. Testing and onboarding
 
-Testing uses synthetic data only. No real member data goes into the test environment, into test files or into messages between the teams.
-
 **Test data**
 
 | Test data | What it includes | Provided by |
 | :- | :- | :- |
-| Patients | A patient who is the subscriber, and a dependent covered under someone else's plan | Connecting party |
-| Coverage | Active coverage for each test patient: member ID, subscriber ID, plan | Payerbox host, so that it matches the host's member data |
+| Patients and coverage | A patient who is the subscriber and a dependent covered under someone else's plan, each with active coverage: member ID, subscriber ID, plan | Payerbox host, so that they match the host's member data |
 | Providers | Ordering or rendering practitioners with NPI, and their organizations with NPI and TIN | Connecting party |
 | Service codes | Codes that need prior authorization, with and without a questionnaire, and codes that do not | Payerbox host |
 | Negative cases | Unknown member, inactive or expired coverage, unknown provider, invalid bundle | Both |
@@ -1645,134 +1661,11 @@ The host confirms which scenarios apply to its process, for example whether it i
 
 1. **Prerequisites.** The host says whether it needs a non-disclosure agreement (NDA), a security assessment or another agreement before test access, and both sides complete them.
 2. **Scope.** Agree which APIs, services, programs and lines of business are in scope.
-3. **Connection details.** The connecting party sends the worksheet (Appendix A); the host sends its host profile (Appendix B).
+3. **Connection details.** Both sides exchange the items in section 2, "What you exchange with the host".
 4. **Credentials.** The host registers the connecting party's JKU and sends a `client_id` for the test environment.
 5. **First calls.** Make the calls of sections 2 to 5 in that order in the test environment.
-6. **Scenarios.** Run the scenarios with synthetic data and fix what fails.
+6. **Scenarios.** Run the scenarios with the test members and fix what fails.
 7. **Sign-off.** Both sides confirm the results in writing.
 8. **Production.** The host issues production credentials only after sign-off, and both sides agree on the go-live date.
 9. **Early support.** For the first weeks after go-live, both sides watch the traffic closely and keep a direct contact for issues.
 10. **Changes.** New APIs, hooks, providers, keys or endpoints are agreed with the host and tested in the test environment before production.
-
-## Appendix A. Onboarding worksheet
-
-The connecting party fills in sections A1 to A5 and sends them to the host. The host fills in A6. Both sides fill in A7 and A8 during testing. Do not put secrets, tokens or real member data here.
-
-### A1. Connecting party
-
-| Item | Value |
-| :- | :- |
-| Organization name | |
-| EHR or system, and version | |
-| Business contact | |
-| Technical contact | |
-| Testing contact | |
-| Production support contact | |
-| Escalation contact | |
-
-### A2. Vendor acting for the connecting party
-
-Only if a vendor connects on behalf of provider organizations.
-
-| Item | Value |
-| :- | :- |
-| Vendor name | |
-| Vendor technical contact | |
-| Provider organizations it acts for, with NPI and TIN | |
-| Agreement under which it acts for them, for example a business associate agreement (BAA) | |
-
-### A3. Scope
-
-| Item | Value |
-| :- | :- |
-| APIs in scope: CRD, DTR, PAS | |
-| CRD hooks | |
-| Versions sent: CRD, DTR, PAS, US Core | |
-| DTR: the DTR SMART app or your own DTR client | |
-| PAS notifications: yes or no | |
-| PAS attachments: yes or no | |
-| Health plans and lines of business | |
-| Target go-live date | |
-
-### A4. Authentication and network
-
-| Item | Test | Production |
-| :- | :- | :- |
-| JKU for token requests | | |
-| JKU for CRD hook JWTs, if different | | |
-| FHIR server base URL (`iss` of hook JWTs, `fhirServer` in hook requests) | | |
-| Signing algorithm: RS384 or ES384 | | |
-| Source IP addresses, if the host uses an allowlist | | |
-| Client certificate, if the host requires one | | |
-
-### A5. Notifications
-
-Only if PAS notifications are in scope.
-
-| Item | Test | Production |
-| :- | :- | :- |
-| HTTPS endpoint | | |
-| Authentication header name. The value goes through a secure channel | | |
-
-### A6. From the host for this connection
-
-| Item | Test | Production |
-| :- | :- | :- |
-| `client_id` | | |
-| `scope` value to send | | |
-| Test members and their coverage | | |
-
-### A7. Test results
-
-| Check | Status | Date | Notes |
-| :- | :- | :- | :- |
-| Token received | | | |
-| CRD hook returns a system action | | | |
-| Questionnaire package received | | | |
-| PAS request returns queued | | | |
-| `Claim/$inquire` returns the decision | | | |
-| Notification received, if used | | | |
-| Attachment accepted, if used | | | |
-| CRD scenarios | | | |
-| DTR scenarios | | | |
-| PAS scenarios | | | |
-
-### A8. Sign-off
-
-| Side | Name | Role | Date |
-| :- | :- | :- | :- |
-| Connecting party | | | |
-| Payerbox host | | | |
-
-## Appendix B. Host profile
-
-The host fills this in once per installation and keeps it current. Where a value here differs from this guide, the host profile applies.
-
-**Endpoints**
-
-| Environment | Type | Description | URL |
-| :- | :- | :- | :- |
-| Test | CRD | CDS Hooks services | |
-| Test | FHIR API | DTR and PAS operations | |
-| Test | Token | Token endpoint | |
-| Production | CRD | CDS Hooks services | |
-| Production | FHIR API | DTR and PAS operations | |
-| Production | Token | Token endpoint | |
-
-**Installation**
-
-| Item | Test | Production |
-| :- | :- | :- |
-| CRD hooks enabled | | |
-| CRD discovery (`GET <base>/cds-services`): open, or needs a token | | |
-| CRD and PAS validation: strict (default) or lenient | | |
-| CRD hook authentication: Payerbox access token, or a JWT signed by the EHR | | |
-| Required CRD headers | | |
-| DTR: the DTR SMART app, the package operation for your own client, or both | | |
-| DTR base URL, if it differs from the FHIR API | | |
-| Health plans and lines of business, with the identifier to send in `Claim.insurer` | | |
-| Services in scope, and which of them the host delegates to a UM vendor | | |
-| Data rules beyond the implementation guides, and what happens when the data is missing | | |
-| Attachments: base64 only or links allowed; limits on size, count and file types | | |
-| Network: TLS certificate, IP allowlist, client certificates | | |
-| Support contacts and hours | | |
