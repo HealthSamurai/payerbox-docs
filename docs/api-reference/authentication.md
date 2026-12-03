@@ -431,7 +431,7 @@ grant_type=client_credentials
 
 ### Client JWKS
 
-At onboarding, the partner registers a `jwks_uri`; Payerbox refreshes the cached keys per the `Cache-Control` header. Each JWK must include `kty` and `kid`; RSA keys also need `n` and `e`, EC keys need `crv`, `x`, and `y`. Key rotation is non-breaking: publish the new key, keep the old one until clients have rotated, then retire the old key.
+At onboarding, the partner registers either a `jwks_uri` (preferred — Payerbox refreshes the cached keys per the `Cache-Control` header) or an inline `jwks` array. Each JWK must include `kty` and `kid`; RSA keys also need `n` and `e`, EC keys need `crv`, `x`, and `y`. Key rotation is non-breaking — publish the new key, keep the old one until clients have rotated, then retire the old key.
 
 ## Client Credentials
 
