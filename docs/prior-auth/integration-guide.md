@@ -55,7 +55,7 @@ The host can limit which hooks are enabled. Discovery lists the enabled ones wit
 
 ### Register your keys
 
-1. Publish your public keys as a JSON Web Key Set at a URL Payerbox can reach (JWK Set URL, JKU), or send the key set itself. A URL is preferred: Payerbox refreshes the keys from it. Each key carries `kty`, `kid` and `"use": "sig"`; RSA keys also `n` and `e`, EC keys `crv`, `x` and `y`. A key set you send instead of a URL takes RSA keys only; for EC keys publish a JKU. A token request signed with a key that lacks `"use": "sig"` is refused.
+1. Publish your public keys as a JSON Web Key Set at a URL Payerbox can reach (JWK Set URL, JKU). Payerbox refreshes the keys from it. Each key carries `kty`, `kid` and `"use": "sig"`; RSA keys also `n` and `e`, EC keys `crv`, `x` and `y`. A token request signed with a key that lacks `"use": "sig"` is refused.
 2. Send the JKU to the host. The host registers your system as a client and sends back its `client_id`.
 3. If your JWTs carry a `jku` header, it must equal the registered JKU character for character.
 4. To rotate a key, publish the new key, keep the old one until the switch is done, then remove it.
@@ -138,7 +138,7 @@ The host tells you which of the two applies:
 
 You send the host:
 
-- your JKU, or your key set, for test and production
+- your JKU for test and production
 - for hook JWTs signed by your EHR: the JKU for those JWTs and your FHIR server base URL
 - source IP addresses and a client certificate, if the host requires them
 - for decision notifications: your HTTPS endpoint and the name of its authentication header

@@ -222,7 +222,7 @@ Used by Provider Access, Payer-to-Payer, and PAS. The client signs a JWT with it
 
 ### Client registration
 
-Each backend partner is registered as an Aidbox `Client` resource with `grant_types: ["client_credentials"]`, `auth.client_credentials.client_assertion_types: ["urn:ietf:params:oauth:client-assertion-type:jwt-bearer"]`, and a `jwks_uri` (or inline `jwks`) carrying the partner's public keys:
+Each backend partner is registered as an Aidbox `Client` resource with `grant_types: ["client_credentials"]`, `auth.client_credentials.client_assertion_types: ["urn:ietf:params:oauth:client-assertion-type:jwt-bearer"]`, and a `jwks_uri` pointing at the partner's public keys:
 
 ```json
 PUT /fhir/Client/partner-payer
@@ -431,7 +431,7 @@ grant_type=client_credentials
 
 ### Client JWKS
 
-At onboarding, the partner registers either a `jwks_uri` (preferred: Payerbox refreshes the cached keys per the `Cache-Control` header) or an inline `jwks` array. Each JWK must include `kty` and `kid`; RSA keys also need `n` and `e`, EC keys need `crv`, `x`, and `y`. An inline `jwks` takes RSA keys only; register EC keys through `jwks_uri`. Key rotation is non-breaking: publish the new key, keep the old one until clients have rotated, then retire the old key.
+At onboarding, the partner registers a `jwks_uri`; Payerbox refreshes the cached keys per the `Cache-Control` header. Each JWK must include `kty` and `kid`; RSA keys also need `n` and `e`, EC keys need `crv`, `x`, and `y`. Key rotation is non-breaking: publish the new key, keep the old one until clients have rotated, then retire the old key.
 
 ## Client Credentials
 
