@@ -222,7 +222,7 @@ Used by Provider Access, Payer-to-Payer, and PAS. The client signs a JWT with it
 
 ### Client registration
 
-Each backend partner is registered as an Aidbox `Client` resource with `grant_types: ["client_credentials"]`, `auth.client_credentials.client_assertion_types: ["urn:ietf:params:oauth:client-assertion-type:jwt-bearer"]`, and a `jwks_uri` pointing at the partner's public keys:
+Each backend partner is registered as an Aidbox `Client` resource with `grant_types: ["client_credentials"]`, `auth.client_credentials.client_assertion_types: ["urn:ietf:params:oauth:client-assertion-type:jwt-bearer"]`, and a `jwks_uri` (or inline `jwks`) carrying the partner's public keys:
 
 ```json
 PUT /fhir/Client/partner-payer
