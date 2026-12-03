@@ -1003,7 +1003,7 @@ A request that fails validation is refused and nothing is stored (section 6).
 - Payerbox keeps the resource ids you send. Use ids that are unique across senders, such as UUIDs; the short ids in these examples are for reading only.
 - Set `Claim.id` yourself and keep it: `Claim/$inquire` and updates need it. If you leave it out, Payerbox assigns one and returns it in `ClaimResponse.request`.
 - Identify practitioners by NPI (National Provider Identifier) and organizations by NPI and TIN (Taxpayer Identification Number), as the PAS profiles define.
-- In `Claim.insurer`, send the identifier the host gives for the health plan. The host also tells you which data it requires beyond the implementation guides.
+- In `Claim.insurer`, send the identifier the host gives for the health plan.
 - `careTeam.provider` references a PractitionerRole or an Organization, not a Practitioner, and each `careTeam` entry carries the `careTeamClaimScope` extension, as the PAS Claim profile requires.
 - The completed QuestionnaireResponse is in the bundle, referenced from `Claim.supportingInfo`, and declares `http://hl7.org/fhir/us/core/StructureDefinition/us-core-questionnaireresponse` in `meta.profile`. Without that profile the request is refused with 400.
 - Every reference must resolve to a bundle entry or to a resource the host already has. A QuestionnaireResponse from DTR that keeps its `qr-context` references to the order and the coverage needs those resources in the bundle; otherwise the request is refused with 422.
