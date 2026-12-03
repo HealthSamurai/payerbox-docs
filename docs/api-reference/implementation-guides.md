@@ -29,6 +29,7 @@ CMS does not lock IG versions in regulation. The versions below match the [CMS A
 |---|---|---|---|
 | CARIN Consumer-Directed Payer Data Exchange (Blue Button) | STU 2.1.0 | [hl7.org/fhir/us/carin-bb/STU2.1](https://hl7.org/fhir/us/carin-bb/STU2.1/) | Patient Access — claims and encounters |
 | Da Vinci PDex | STU 2.1.0 | [hl7.org/fhir/us/davinci-pdex/STU2.1](https://hl7.org/fhir/us/davinci-pdex/STU2.1/) | Patient Access — clinical, prior-auth data; Provider Access; Payer-to-Payer |
+| Da Vinci PDex, [`$provider-member-match` profiles](#provider-member-match-profiles) only | STU 2.2.0 | [hl7.org/fhir/us/davinci-pdex/STU2.2](https://hl7.org/fhir/us/davinci-pdex/STU2.2/) | Provider Access — member match request, attestation and result Groups |
 | Da Vinci PDex US Drug Formulary | STU 2.1.0 | [hl7.org/fhir/us/davinci-drug-formulary/STU2.1](https://hl7.org/fhir/us/davinci-drug-formulary/STU2.1/) | Patient Access — formulary (MA-PD) |
 
 ## Provider Directory
@@ -66,4 +67,21 @@ BOX_BOOTSTRAP_FHIR_PACKAGES: "hl7.fhir.r4.core#4.0.1:hl7.fhir.us.core#6.1.0:hl7.
 Besides the IGs in the tables above, the list loads Da Vinci Health Record Exchange (HRex) 1.2.0, which PDex and the prior authorization IGs build on. Each package also brings the packages it depends on. Aidbox reads the list only on its first start against an empty database.
 
 Customers who need to support an alternate IG version for a specific use case can change the list at deploy time.
+
+### Provider member match profiles
+
+PDex STU 2.1.0 does not define [`$provider-member-match`](operations/provider-member-match.md): the operation and its profiles first appear in STU 2.2.0. Payerbox stays on PDex 2.1.0 and loads only the 2.2.0 artifacts the operation uses, as a separate package, `pdex-provider-member-match-profiles`. The Aidbox init bundle installs it next to the profile fix packages.
+
+| Profile | Used for |
+|---|---|
+| [`provider-parameters-multi-member-match-bundle-in`](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-provider-parameters-multi-member-match-bundle-in.html) | Request `Parameters` |
+| [`provider-treatment-relationship-consent`](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-provider-treatment-relationship-consent.html) | Treatment attestation `Consent` |
+| [`provider-parameters-multi-member-match-bundle-out`](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-provider-parameters-multi-member-match-bundle-out.html) | Result `Parameters` |
+| [`pdex-provider-member-match`](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-pdex-provider-member-match.html) | `MatchedMembers` Group |
+| [`pdex-provider-member-no-match`](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-pdex-provider-member-no-match.html) | `NonMatchedMembers` Group |
+| [`pdex-member-opt-out`](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-pdex-member-opt-out.html) | `ConsentConstrainedMembers` Group |
+
+The package also carries the extensions, value sets and code systems these profiles reference. One profile differs from the published one: `pdex-provider-member-match` allows a Group without members (see [Current limitations](operations/provider-member-match.md#current-limitations)).
+
+Aidbox skips a profile it does not know. Without this package the operation still answers, but neither the request nor the result Groups are validated. The interop app checks for the profiles at startup and logs `provider-member-match/profile-not-loaded` for each one that is missing.
 

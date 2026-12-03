@@ -58,8 +58,8 @@ The provider asserts the treatment relationship at request time, the payer match
    Prefer: respond-async
    ```
 
-   The payer returns up to three Group resources in the response:
-   - `MatchedMembers` — members successfully matched and whose treatment attestation has been verified
+   The payer returns one to three Group resources in the response:
+   - `MatchedMembers` — members successfully matched and whose treatment attestation has been verified. Always returned, with no members when nobody matched
    - `NonMatchedMembers` — members the payer could not match, or whose attestation could not be verified
    - `ConsentConstrainedMembers` — matched members who have opted out of provider data sharing (the payer may suppress this group for privacy)
 
@@ -102,7 +102,7 @@ Money fields are stripped from `ExplanationOfBenefit` and `Coverage` at the fiel
 
 ### `$provider-member-match`
 
-v2 only. The provider submits one or more `MemberBundle` parameters, each carrying a `MemberPatient` (demographics), `CoverageToMatch`, and a `Consent` that attests the treatment relationship ([Provider Treatment Relationship Consent](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-provider-treatment-relationship-consent.html)). The interop app checks the attestation before matching. It must be active and in force, must not be a deny, must name the `MemberPatient`, and must carry the caller's organization identifier in `performer` or `organization`. A member whose attestation fails goes to `NonMatchedMembers`. The full rules are in [Matching behavior](../api-reference/operations/provider-member-match.md#matching-behavior). The kick-off returns `202 Accepted` with a `Content-Location`; when polled, the manifest points at an ndjson `Parameters` resource holding up to three inline `Group` resources (`MatchedMembers`, `NonMatchedMembers`, `ConsentConstrainedMembers`).
+v2 only. The provider submits one or more `MemberBundle` parameters, each carrying a `MemberPatient` (demographics), `CoverageToMatch`, and a `Consent` that attests the treatment relationship ([Provider Treatment Relationship Consent](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-provider-treatment-relationship-consent.html)). The request is validated against the PDex 2.2.0 request profile first, and a request in which any member does not conform is rejected whole with `422`. The interop app then checks each attestation before matching. It must be active and in force, must name the `MemberPatient`, and must carry the caller's organization identifier in `performer` or `organization`. A member whose attestation fails goes to `NonMatchedMembers`. The full rules are in [Matching behavior](../api-reference/operations/provider-member-match.md#matching-behavior). The kick-off returns `202 Accepted` with a `Content-Location`; when polled, the manifest points at an ndjson `Parameters` resource holding one to three inline `Group` resources (`MatchedMembers`, always present, and `NonMatchedMembers` and `ConsentConstrainedMembers` when they have members).
 
 {% tabs %}
 {% tab title="Request" %}
@@ -122,6 +122,7 @@ Prefer: respond-async
       }},
       {"name": "CoverageToMatch", "resource": {
         "resourceType": "Coverage", "status": "active", "subscriberId": "SUB-001",
+        "relationship": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship", "code": "self"}]},
         "beneficiary": {"reference": "Patient/patient-1"}, "payor": [{"reference": "Organization/payer-org-1"}]
       }},
       {"name": "Consent", "resource": {
@@ -146,7 +147,7 @@ HTTP/1.1 202 Accepted
 Content-Location: <base>/fhir/Group/$provider-member-match-status/<task-id>
 ```
 
-Poll the status URL until `200 OK`; the manifest's `output[0].url` points at the ndjson `Parameters` body with the three inline `Group` resources.
+Poll the status URL until `200 OK`; the manifest's `output[0].url` points at the ndjson `Parameters` body with the inline `Group` resources.
 {% endtab %}
 {% endtabs %}
 

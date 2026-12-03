@@ -1859,13 +1859,32 @@
           },
           {
             "name": "package",
-            "valueString": "https://storage.googleapis.com/payerbox-public/hrex-coverage-targets-fix-package.tar.gz"
+            "valueString": "https://storage.googleapis.com/payerbox-public/hrex-fixes-package.tar.gz"
+          },
+          {
+            "name": "package",
+            "valueString": "https://storage.googleapis.com/payerbox-public/pdex-provider-member-match-profiles-package.tar.gz"
           }
         ]
       },
       "request": {
         "method": "POST",
         "url": "/$fhir-package-install"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Parameters",
+        "parameter": [
+          {
+            "name": "package",
+            "valueString": "hrex-coverage-targets-fix-package@1.0.0"
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "/$fhir-package-uninstall"
       }
     },
     {

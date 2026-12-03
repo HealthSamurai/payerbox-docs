@@ -4,7 +4,9 @@ description: Da Vinci PDex $provider-member-match operation reference — async 
 
 # $provider-member-match
 
-Matches a batch of provider-submitted members against payer-side Patients and produces up to three `Group` resources, defined by the [Da Vinci PDex IG](https://build.fhir.org/ig/HL7/davinci-epdx/) v2.2.0. The `MatchedMembers` Group id is the input to [`$davinci-data-export`](davinci-data-export.md) for the Provider Access bulk export.
+Matches a batch of provider-submitted members against payer-side Patients and produces one to three `Group` resources, defined by the [Da Vinci PDex IG](https://hl7.org/fhir/us/davinci-pdex/STU2.2/) STU 2.2.0. The `MatchedMembers` Group id is the input to [`$davinci-data-export`](davinci-data-export.md) for the Provider Access bulk export.
+
+Payerbox loads PDex STU 2.1.0, which does not define this operation, and adds the STU 2.2.0 profiles the operation uses as a separate package. See [Implementation Guides](../implementation-guides.md#provider-member-match-profiles).
 
 The operation is **always asynchronous** and follows the [FHIR Bulk Data kick-off pattern](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-kick-off-request): kick-off returns `202 Accepted` with `Content-Location`, the client polls the status URL, and downloads the result as a single-line ndjson `Parameters` resource.
 
@@ -205,15 +207,15 @@ POST <base>/fhir/Group/$provider-member-match
 
 ### Parameters
 
-The request body is a `Parameters` resource with one or more `MemberBundle` entries, validated against the [`provider-parameters-multi-member-match-bundle-in`](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-provider-parameters-multi-member-match-bundle-in.html) profile.
+The request body is a `Parameters` resource with one or more `MemberBundle` entries, validated against the [`provider-parameters-multi-member-match-bundle-in`](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-provider-parameters-multi-member-match-bundle-in.html) profile. The whole body is validated at once: if any `MemberBundle` does not conform, the request is rejected with `422` and no member is processed.
 
 | Direction | Parameter | Type | Cardinality | Description |
 |---|---|---|---|---|
-| IN | `MemberBundle` | part group | 1..* | One per submitted member; contains `MemberPatient`, `CoverageToMatch`, `Consent`, optional `CoverageToLink` |
-| IN | `MemberBundle.MemberPatient` | Patient | 1..1 | [HRex Patient Demographics](https://hl7.org/fhir/us/davinci-hrex/StructureDefinition/hrex-patient-demographics). Matching requires `name[0].family`, `name[0].given[0]`, and a full `birthDate`; `gender`, the US Core `birthsex` extension, and `identifier` are optional (see [Matching behavior](#matching-behavior)) |
-| IN | `MemberBundle.CoverageToMatch` | Coverage | 1..1 | [HRex Coverage](https://hl7.org/fhir/us/davinci-hrex/StructureDefinition/hrex-coverage). Matching requires the member ID (`identifier` typed `v2-0203#MB`), `subscriberId`, or both. `payor[0].reference` resolves `managingEntity` |
-| IN | `MemberBundle.Consent` | Consent | 1..1 | [Provider Treatment Relationship Consent](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-provider-treatment-relationship-consent.html). Checked before matching (see [Matching behavior](#matching-behavior)) |
-| IN | `MemberBundle.CoverageToLink` | Coverage | 0..1 | HRex Coverage |
+| IN | `MemberBundle` | part group | 1..* | One per submitted member; contains `MemberPatient`, `CoverageToMatch` and `Consent`, each exactly once |
+| IN | `MemberBundle.MemberPatient` | Patient | 1..1 | [HRex Patient Demographics](https://hl7.org/fhir/us/davinci-hrex/StructureDefinition/hrex-patient-demographics). The profile requires `name` with `family` and `given`, `birthDate`, and `gender` or the US Core `birthsex` extension. Matching also needs the `birthDate` to be a full date; `identifier` is optional (see [Matching behavior](#matching-behavior)) |
+| IN | `MemberBundle.CoverageToMatch` | Coverage | 1..1 | [HRex Coverage](https://hl7.org/fhir/us/davinci-hrex/StructureDefinition/hrex-coverage). The profile requires `relationship`, and the member ID (`identifier` typed `v2-0203#MB`), `subscriberId`, or both. `payor[0].reference` resolves `managingEntity` |
+| IN | `MemberBundle.Consent` | Consent | 1..1 | [Provider Treatment Relationship Consent](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-provider-treatment-relationship-consent.html). The profile requires `status` `active` or `entered-in-error`, `scope` `patient-privacy`, `patient`, `dateTime` and `performer`, and allows only `permit` in `provision.type`. The attestation is then checked before matching (see [Matching behavior](#matching-behavior)) |
+| IN | `MemberBundle.CoverageToLink` | Coverage | 0..1 | Not part of the PDex 2.2.0 request profile. Accepted and ignored |
 | OUT (kick-off) | — | — | — | `202 Accepted` with `Content-Location` header pointing at the status URL |
 
 ### Example
@@ -239,6 +241,7 @@ Prefer: respond-async
         }},
         {"name": "CoverageToMatch", "resource": {
           "resourceType": "Coverage", "status": "active",
+          "relationship": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship", "code": "self"}]},
           "identifier": [{"type": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0203", "code": "MB"}]}, "value": "MB-001"}],
           "beneficiary": {"reference": "Patient/test-member-001"},
           "payor": [{"reference": "Organization/test-payer-001"}]
@@ -268,6 +271,7 @@ Prefer: respond-async
         }},
         {"name": "CoverageToMatch", "resource": {
           "resourceType": "Coverage", "status": "active",
+          "relationship": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship", "code": "self"}]},
           "subscriberId": "SUB-002",
           "beneficiary": {"reference": "Patient/test-member-002"},
           "payor": [{"reference": "Organization/test-payer-001"}]
@@ -297,6 +301,7 @@ Prefer: respond-async
         }},
         {"name": "CoverageToMatch", "resource": {
           "resourceType": "Coverage", "status": "active",
+          "relationship": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/subscriber-relationship", "code": "self"}]},
           "subscriberId": "SUB-999",
           "beneficiary": {"reference": "Patient/test-member-unknown"},
           "payor": [{"reference": "Organization/test-payer-001"}]
@@ -354,7 +359,7 @@ HTTP/1.1 422 Unprocessable Entity
 Content-Type: application/fhir+json
 ```
 
-The body is the `OperationOutcome` returned by Aidbox `$validate` against the input profile.
+The body is the `OperationOutcome` returned by Aidbox `$validate` against the input profile. Each issue names the failing element in `expression`, for example `Parameters.parameter[0].part[1].resource.relationship` for a `CoverageToMatch` without `relationship`.
 {% endtab %}
 {% endtabs %}
 
@@ -436,15 +441,15 @@ Content-Type: application/fhir+json
 GET <base>/output/<task-id>.ndjson
 ```
 
-URL comes from `output[0].url` in the manifest. Body is a single ndjson line — a `Parameters` resource conforming to the [`provider-parameters-multi-member-match-bundle-out`](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-provider-parameters-multi-member-match-bundle-out.html) profile, with each non-empty bucket as one inline `Group`. Empty buckets are omitted.
+URL comes from `output[0].url` in the manifest. Body is a single ndjson line — a `Parameters` resource conforming to the [`provider-parameters-multi-member-match-bundle-out`](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-provider-parameters-multi-member-match-bundle-out.html) profile, with each bucket as one inline `Group`. `MatchedMembers` is always present; `NonMatchedMembers` and `ConsentConstrainedMembers` are omitted when empty.
 
 ### Parameters
 
 | Direction | Parameter | Type | Cardinality | Description |
 |---|---|---|---|---|
-| OUT | `MatchedMembers` | Group | 0..1 | [`pdex-treatment-relationship`](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-pdex-treatment-relationship.html); members matched, attestation valid, no opt-out. Group id is the input to `$davinci-data-export`. |
-| OUT | `NonMatchedMembers` | Group | 0..1 | [`pdex-member-no-match-group`](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-pdex-member-no-match-group.html); no match, ambiguous match, or invalid attestation. Submitted Patients are carried in `Group.contained[]` (fragment refs `#submitted-1`, `#submitted-2`, …). |
-| OUT | `ConsentConstrainedMembers` | Group | 0..1 | [`pdex-member-opt-out`](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-pdex-member-opt-out.html); matched member with an active opt-out `Consent`. |
+| OUT | `MatchedMembers` | Group | 1..1 | [`pdex-provider-member-match`](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-pdex-provider-member-match.html); members matched, attestation valid, no opt-out. Returned with `quantity` `0` and no `member` when no member matched. Group id is the input to `$davinci-data-export`. |
+| OUT | `NonMatchedMembers` | Group | 0..1 | [`pdex-provider-member-no-match`](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-pdex-provider-member-no-match.html); no match, ambiguous match, or failed attestation. Submitted Patients are carried in `Group.contained[]` (fragment refs `#submitted-1`, `#submitted-2`, …). |
+| OUT | `ConsentConstrainedMembers` | Group | 0..1 | [`pdex-member-opt-out`](https://hl7.org/fhir/us/davinci-pdex/STU2.2/StructureDefinition-pdex-member-opt-out.html); matched member with an active opt-out `Consent`. |
 
 ### Example
 
@@ -472,7 +477,7 @@ Body (single ndjson line, formatted for readability):
       "resource": {
         "resourceType": "Group",
         "id": "<task-id>-matched",
-        "meta": {"profile": ["http://hl7.org/fhir/us/davinci-pdex/StructureDefinition/pdex-treatment-relationship"]},
+        "meta": {"profile": ["http://hl7.org/fhir/us/davinci-pdex/StructureDefinition/pdex-provider-member-match"]},
         "active": true, "type": "person", "actual": true,
         "code": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS", "code": "match"}]},
         "identifier": [{"system": "http://hl7.org/fhir/sid/us-npi", "value": "1982947230"}],
@@ -492,9 +497,10 @@ Body (single ndjson line, formatted for readability):
       "resource": {
         "resourceType": "Group",
         "id": "<task-id>-nomatch",
-        "meta": {"profile": ["http://hl7.org/fhir/us/davinci-pdex/StructureDefinition/pdex-member-no-match-group"]},
+        "meta": {"profile": ["http://hl7.org/fhir/us/davinci-pdex/StructureDefinition/pdex-provider-member-no-match"]},
         "active": true, "type": "person", "actual": true,
         "code": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS", "code": "nomatch"}]},
+        "managingEntity": {"identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "5555555555"}, "display": "Payer Organization"},
         "contained": [{"resourceType": "Patient", "id": "submitted-1", "name": [{"family": "Unknown", "given": ["Nobody"]}], "gender": "male", "birthDate": "2000-01-01"}],
         "characteristic": [{
           "code": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS", "code": "nomatch"}]},
@@ -522,10 +528,10 @@ Body (single ndjson line, formatted for readability):
         "id": "<task-id>-consent",
         "meta": {"profile": ["http://hl7.org/fhir/us/davinci-pdex/StructureDefinition/pdex-member-opt-out"]},
         "active": true, "type": "person", "actual": true,
-        "code": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS", "code": "consentconstraint"}]},
+        "code": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS", "code": "consentconstraint", "display": "Consent Constraint"}]},
         "managingEntity": {"identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "5555555555"}, "display": "Payer Organization"},
         "characteristic": [{
-          "code": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS", "code": "consentconstraint"}]},
+          "code": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS", "code": "consentconstraint", "display": "Consent Constraint"}]},
           "valueCodeableConcept": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/opt-out-scope", "code": "provider-specific"}]},
           "exclude": false,
           "period": {"start": "2026-05-28", "end": "2026-06-27"}
@@ -538,9 +544,34 @@ Body (single ndjson line, formatted for readability):
 }
 ```
 {% endtab %}
+{% tab title="Response (no member matched)" %}
+`MatchedMembers` is still returned, with `quantity` `0` and no `member` element. `NonMatchedMembers` is as in the previous tab.
+
+```json
+{
+  "name": "MatchedMembers",
+  "resource": {
+    "resourceType": "Group",
+    "id": "<task-id>-matched",
+    "meta": {"profile": ["http://hl7.org/fhir/us/davinci-pdex/StructureDefinition/pdex-provider-member-match"]},
+    "active": true, "type": "person", "actual": true,
+    "code": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS", "code": "match"}]},
+    "identifier": [{"system": "http://hl7.org/fhir/sid/us-npi", "value": "1982947230"}],
+    "managingEntity": {"identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "5555555555"}, "display": "Payer Organization"},
+    "characteristic": [{
+      "code": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS", "code": "match"}]},
+      "valueReference": {"identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "1982947230"}, "display": "Provider Organization"},
+      "exclude": false,
+      "period": {"start": "2026-05-28", "end": "2026-06-27"}
+    }],
+    "quantity": 0
+  }
+}
+```
+{% endtab %}
 {% endtabs %}
 
-`managingEntity.identifier` is the payer's NPI, resolved from the first member's `Coverage.payor[0]` Organization; falls back to `"unknown"` if the Organization is missing or has no NPI. `characteristic[].period` is a 30-day validity window — `start = today`, `end = today + 30 days`.
+All three Groups carry `managingEntity`. Its `identifier` is the payer's, read from the Organization that the first member's `Coverage.payor[0]` references: the identifier in the caller's identifier system (the payer's NPI for a caller registered by NPI), or the Organization's first identifier when none is in that system. When the Organization cannot be read or has no identifier, `managingEntity` carries only `display`. `characteristic[].period` is a 30-day validity window — `start = today`, `end = today + 30 days`.
 
 A contained submitted Patient is the `MemberPatient` as submitted, with its id replaced by `submitted-N` and `meta.versionId`, `meta.lastUpdated`, and `meta.security` removed, as FHIR requires for contained resources.
 
@@ -581,12 +612,12 @@ HTTP/1.1 202 Accepted
 
 ## Matching behavior
 
-After validation, each submitted member is evaluated independently and lands in exactly one bucket. Per-member failures never fail the batch — problematic members are routed to `NonMatchedMembers`.
+Validation covers the whole request: a `MemberBundle` that does not conform to the input profile fails the request with `422` (see [Parameters](#parameters)). After validation, each submitted member is evaluated independently and lands in exactly one bucket. From here on, a member's failure never fails the batch — the member is routed to `NonMatchedMembers`.
 
 **Treatment attestation.** The interop app checks the `Consent` part before the member match. A member whose attestation fails any check goes to `NonMatchedMembers` without a Patient search, and the output does not say which check failed. The interop app logs it as `match-async/member-reason`. The attestation must:
 
-- have `status` = `active`
-- not have `provision.type` = `deny`. A missing `provision` or `provision.type` passes, since the profile makes both optional
+- have `status` = `active`. The profile also allows `entered-in-error`, which fails this check; any other status fails validation with `422`
+- not be a deny. The profile allows only `permit` in `provision.type`, so a `deny` fails validation with `422`. A missing `provision` or `provision.type` passes, since the profile makes both optional
 - be in force now when `provision.period` is present:
   - from `start`, or from any time when `start` is absent. A `start` without a time, such as `2026` or `2026-06`, counts from its first day
   - through `end`, or forever when `end` is absent. An `end` without a time covers its whole day, month or year
@@ -603,10 +634,10 @@ Demographics, from the submitted `MemberPatient`:
 | `name[0].family` | Yes | `family:eq`: the whole value, ignoring case and accents. `johnson` finds `Johnson` and `Jose` finds `José`, but `John` does not find `Johnson` |
 | `name[0].given[0]` | Yes | `given:eq`, same rules; matches any `given` of the payer Patient |
 | `birthDate` | Yes, full `YYYY-MM-DD` | `birthdate`. A partial date (`1952`, `1952-07`) is not searched |
-| `gender` | No | `gender` |
-| US Core `birthsex` extension | No | `birthsex` (the `Patient-birthsex` SearchParameter from the Payerbox init bundle) |
+| `gender` | At least one of `gender` and `birthsex` | `gender` |
+| US Core `birthsex` extension | At least one of `gender` and `birthsex` | `birthsex` (the `Patient-birthsex` SearchParameter from the Payerbox init bundle) |
 
-If both `gender` and `birthsex` are provided, at least one must match. If only one is provided, it must match. If neither is provided, neither is checked.
+If both `gender` and `birthsex` are provided, at least one must match. If only one is provided, it must match. A request with neither fails validation.
 
 Coverage IDs, from the submitted `CoverageToMatch`. At least one is required:
 
@@ -617,7 +648,7 @@ Coverage IDs, from the submitted `CoverageToMatch`. At least one is required:
 
 Each search removes candidates with conflicting `Patient.identifier` values (see below) before counting candidates or moving to the next step:
 
-1. `family`, `given`, or a full `birthDate` is missing, or neither Coverage ID is present: no search, the member goes to `NonMatchedMembers`.
+1. `birthDate` is not a full date (`1952`, `1952-07`): no search, the member goes to `NonMatchedMembers`. A missing `family`, `given` or `birthDate`, or a Coverage with neither ID, does not get this far: the request fails validation.
 2. Member ID submitted: search by demographics plus member ID. Exactly one candidate is the match.
 3. Member ID found nobody, or was not submitted: search by demographics plus `subscriberId`, if submitted. Member ID found several candidates and `subscriberId` was submitted: keep the candidates the `subscriberId` search also found, or all of them if it found none of them.
 4. Several candidates left: keep those carrying a submitted `Patient.identifier` (`system` and `value`, or `value` alone when `system` is absent).
@@ -643,10 +674,10 @@ GET /fhir/Consent
 
 Each output Group carries a 30-day validity window in `Group.characteristic[0].period`. A background job inside the interop app runs hourly:
 
-1. Groups whose `period.end` is in the past and whose `active = true` are flipped to `active = false`.
-2. Groups with `active = false` whose `period.end` is more than 90 days in the past are hard-deleted along with the Task and Binary they belong to.
+1. `MatchedMembers` and `NonMatchedMembers` Groups whose `period.end` is in the past and whose `active = true` are flipped to `active = false`. A `ConsentConstrainedMembers` Group stays `active = true`, the value its profile fixes.
+2. Groups whose `period.end` is more than 90 days in the past are hard-deleted along with the Task and Binary they belong to: `MatchedMembers` and `NonMatchedMembers` Groups with `active = false`, and every `ConsentConstrainedMembers` Group.
 
-The scan filters on `_profile=<pdex-treatment-relationship,pdex-member-no-match-group,pdex-member-opt-out>` — non-PDex Groups in the same Aidbox instance are left alone.
+The scan filters on `_profile`: the three profiles above, plus `pdex-treatment-relationship` and `pdex-member-no-match-group`, which earlier versions put on `MatchedMembers` and `NonMatchedMembers`. Non-PDex Groups in the same Aidbox instance are left alone.
 
 ## Errors
 
@@ -654,10 +685,16 @@ The scan filters on `_profile=<pdex-treatment-relationship,pdex-member-no-match-
 |---|---|---|
 | 400 | Kick-off | `Prefer: respond-async` header missing |
 | 404 | Status / cancel / output | Unknown `<task-id>`, status `cancelled`, or caller is not the originating requester |
-| 422 | Kick-off | Input `Parameters` failed `$validate` against the input profile |
+| 422 | Kick-off | Input `Parameters` failed `$validate` against the input profile: no `MemberBundle`, or a `MemberBundle` whose `MemberPatient`, `CoverageToMatch` or `Consent` is missing or does not conform |
 | 500 | Status | Background processing failed; generic `OperationOutcome` returned (real cause in interop-app logs) |
 | 500 | Kick-off / status / cancel | Upstream Aidbox read or write failed transiently |
 
-Individual member failures route to `NonMatchedMembers` and do not fail the batch. The interop app logs the reason for each one as `match-async/member-reason` with the task id, for example `Invalid treatment attestation: caller` or `No member match found`. An exception while evaluating a member is also logged as `evaluate-member/error`.
+A member that passes validation and then fails the attestation or the match routes to `NonMatchedMembers` and does not fail the batch. The interop app logs the reason for each one as `match-async/member-reason` with the task id, for example `Invalid treatment attestation: caller` or `No member match found`. An exception while evaluating a member is also logged as `evaluate-member/error`.
+
+## Current limitations
+
+- **Empty `MatchedMembers` and its profile.** The PDex 2.2.0 OperationDefinition makes `MatchedMembers` 1..1 and expects it even with no members, while the published `pdex-provider-member-match` profile requires at least one `Group.member`. Payerbox follows the OperationDefinition and loads the profile with `Group.member` 0..*. A validator that uses the published profile reports an empty `MatchedMembers` Group as invalid.
+- **One `Parameters` file.** The result is a single ndjson `Parameters` resource. The separate per-Group ndjson files PDex 2.2.0 describes are not produced.
+- **`ConsentConstrainedMembers` is always returned when it has members.** PDex lets a payer fold opted-out members into `NonMatchedMembers` where revealing the opt-out is a privacy concern; Payerbox has no setting for that.
 
 After a `MatchedMembers` Group is returned, the provider uses its id with [`$davinci-data-export`](davinci-data-export.md) to pull the matched patients' clinical data. Architectural context lives in the [Provider Access API](../../interop-apis/provider-access.md) pillar.

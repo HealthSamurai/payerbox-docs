@@ -206,6 +206,8 @@ Served by Aidbox per the [FHIR Bulk Data status spec](https://hl7.org/fhir/uv/bu
 | failed | 500 | — | `BulkExportStatus` resource carrying `status="error"` and an `extension[BulkExportStatus.internal-error]` |
 | not found / expired | 404 | — | `OperationOutcome` |
 
+An export that produces no files completes with `200`, but Aidbox leaves the `output` element out of the manifest instead of returning an empty array. This is what an export of a `MatchedMembers` Group with no members returns, so treat `200` as completion rather than waiting for `output`.
+
 ### Example
 
 {% tabs %}
