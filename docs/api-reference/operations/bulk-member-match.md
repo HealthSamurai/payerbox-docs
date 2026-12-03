@@ -474,6 +474,7 @@ Body (single ndjson line, formatted for readability):
         "meta": {"profile": ["http://hl7.org/fhir/us/davinci-pdex/StructureDefinition/pdex-member-match-group"]},
         "active": true, "type": "person", "actual": true,
         "code": {"coding": [{"system": "http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS", "code": "match"}]},
+        "identifier": [{"system": "http://hl7.org/fhir/sid/us-npi", "value": "5555555555"}],
         "managingEntity": {
           "identifier": {"system": "http://hl7.org/fhir/sid/us-npi", "value": "5555555555"},
           "reference": "Organization/test-payer-001"
@@ -558,7 +559,7 @@ Body (single ndjson line, formatted for readability):
 {% endtab %}
 {% endtabs %}
 
-`MatchedMembers` and `ConsentConstrainedMembers` carry the requesting payer's identifier in `managingEntity.identifier` and `characteristic[0].valueReference.identifier`: the `{system, value}` parsed from the hl7-b2b `organization_id` claim. The literal `Organization/<id>` reference is added when the responding payer has an Organization registered with that identifier. The example uses an NPI system, but any registered system works. `Patient.identifier` entries submitted on `MemberPatient` only narrow match candidates (see [Matching behavior](#matching-behavior)) and come back only on the contained submitted Patient.
+`MatchedMembers` and `ConsentConstrainedMembers` carry the requesting payer's identifier in `managingEntity.identifier` and `characteristic[0].valueReference.identifier`: the `{system, value}` parsed from the hl7-b2b `organization_id` claim. `MatchedMembers` also carries it in `Group.identifier`, so the requesting payer can [find its Groups](../authentication.md#reading-and-finding-groups) with `GET /fhir/Group?identifier=<system>|<value>`. The literal `Organization/<id>` reference is added when the responding payer has an Organization registered with that identifier. The example uses an NPI system, but any registered system works. `Patient.identifier` entries submitted on `MemberPatient` only narrow match candidates (see [Matching behavior](#matching-behavior)) and come back only on the contained submitted Patient.
 
 A contained submitted Patient is the `MemberPatient` as submitted, with its id replaced by `submitted-N` and `meta.versionId`, `meta.lastUpdated`, and `meta.security` removed, as FHIR requires for contained resources.
 

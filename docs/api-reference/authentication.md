@@ -349,11 +349,23 @@ Write the `Client` through `/fhir` (`PUT /fhir/Client/<id>` or a `POST /fhir` tr
 
 #### Access for B2B clients
 
-A B2B client needs no `AccessPolicy` of its own. The Interop app registers the policies that a client with the `hl7-b2b` claim uses: the Interop operations, polling and cancelling `$export-status`, and reading and searching `Group` (without `_include`, `_revinclude`, `_has` or chained parameters). The native `$export` is not granted. Exports go through [`$davinci-data-export`](operations/davinci-data-export.md), which applies the consent, financial-field, drug-claim and lookback filters.
+A B2B client needs no `AccessPolicy` of its own. The Interop app registers the policies that a client with the `hl7-b2b` claim uses: the Interop operations, polling and cancelling `$export-status`, and reading and searching the client's own `Group` resources (see [Reading and finding Groups](#reading-and-finding-groups)). The native `$export` is not granted. Exports go through [`$davinci-data-export`](operations/davinci-data-export.md), which applies the consent, financial-field, drug-claim and lookback filters.
 
 {% hint style="warning" %}
 Do not give a B2B client an `AccessPolicy` of its own (such as `engine: allow`), and do not approve it as a FHIR App Portal backend service. Policies add up, and either one grants the native `$export` or direct reads that skip those filters. If you created one under earlier versions of this page (for example `allow-test-payer-client`, `allow-test-provider-client`), delete it with `DELETE /AccessPolicy/<id>`.
 {% endhint %}
+
+#### Reading and finding Groups
+
+A B2B client reaches only the Groups of its own organization: those that carry the identifier from its `hl7-b2b` claim, in `Group.identifier` or in the `match` characteristic's `valueReference.identifier`. `$provider-member-match` and `$bulk-member-match` write it on the `MatchedMembers` Group; for an attribution list you create yourself, put the provider's identifier in `Group.identifier`.
+
+- **Read:** `GET /fhir/Group/<id>` returns the Group when the client owns it, and `403` otherwise, including when the Group does not exist. `NonMatchedMembers` and `ConsentConstrainedMembers` record no owner, so they are not readable by id; their content is in the operation's NDJSON output. `_history` is not available.
+- **Search:** `GET /fhir/Group` requires `identifier=<system>|<value>` equal to the client's own claim (`organization_id` `<system>#<value>`, split on the last `#`). Only `identifier`, `code`, `type`, `_count`, `_sort`, `_page` and `_elements` are allowed; any other parameter, a second `identifier`, or a comma-separated list returns `403`.
+
+```http
+GET /fhir/Group?identifier=http://hl7.org/fhir/sid/us-npi|1982947230&code=http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS|match&_sort=-_lastUpdated
+Authorization: Bearer <token>
+```
 
 #### Identifier systems
 
