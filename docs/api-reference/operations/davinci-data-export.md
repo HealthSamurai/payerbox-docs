@@ -318,6 +318,7 @@ HTTP/1.1 202 Accepted
 | 400 | Kick-off (interop) | Caller `_typeFilter` naming `ExplanationOfBenefit` |
 | 400 | Kick-off (interop) | `_since` after `_until` |
 | 401 | Kick-off (interop) | `payertopayer` export whose access token carries no UDAP HL7 B2B `organization_id` claim; the opt-in gate fails closed |
+| 403 | Kick-off (interop) | The Group does not record the caller's `organization_id` (in `Group.identifier` or the `match` characteristic), for every `exportType` |
 | 422 | Kick-off (interop) | `exportType` is a recognized Da Vinci canonical this server does not yet translate |
 | 422 | Kick-off (interop) | Group `meta.profile` incompatible with `exportType` |
 | 422 | Kick-off (interop) | Group is inactive |
