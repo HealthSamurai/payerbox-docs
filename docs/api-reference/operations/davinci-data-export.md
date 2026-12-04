@@ -195,7 +195,7 @@ An opt-out counts only while its `provision.period` is in force. Members left ou
 GET <base>/fhir/$export-status/<job-id>
 ```
 
-Served by Aidbox per the [FHIR Bulk Data status spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-status-request). `<job-id>` is the id at the end of the `Content-Location` from kick-off.
+Served by Aidbox per the [FHIR Bulk Data status spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-status-request). `<job-id>` is the id at the end of the `Content-Location` from kick-off. A B2B client polls only jobs its own client started; another client's job returns `403`.
 
 ### Parameters
 
@@ -205,6 +205,7 @@ Served by Aidbox per the [FHIR Bulk Data status spec](https://hl7.org/fhir/uv/bu
 | completed | 200 | `Content-Type: application/json` | [Bulk Data manifest](https://hl7.org/fhir/uv/bulkdata/export.html#response---complete-status) |
 | failed | 500 | — | `BulkExportStatus` resource carrying `status="error"` and an `extension[BulkExportStatus.internal-error]` |
 | not found / expired | 404 | — | `OperationOutcome` |
+| started by another client | 403 | — | `OperationOutcome` |
 
 An export that produces no files completes with `200`, but Aidbox leaves the `output` element out of the manifest instead of returning an empty array. This is what an export of a `MatchedMembers` Group with no members returns, so treat `200` as completion rather than waiting for `output`.
 
@@ -307,7 +308,7 @@ Body (one resource per line):
 DELETE <base>/fhir/$export-status/<job-id>
 ```
 
-Served by Aidbox per the [FHIR Bulk Data cancel spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-delete-request). Returns `202 Accepted` for a known job (running or terminal) and `404` for an unknown id.
+Served by Aidbox per the [FHIR Bulk Data cancel spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-delete-request). Returns `202 Accepted` for a known job (running or terminal) and `404` for an unknown id. A B2B client cancels only jobs its own client started; another client's job returns `403`.
 
 ### Example
 
@@ -342,6 +343,7 @@ HTTP/1.1 202 Accepted
 | 422 | Kick-off (interop) | Group `meta.profile` incompatible with `exportType` |
 | 422 | Kick-off (interop) | Group is inactive |
 | 404 | Kick-off (Aidbox) | `Group/<id>` not found |
+| 403 | Status / cancel (Aidbox) | The job was started by another client |
 | 404 | Status / cancel (Aidbox) | Unknown `<job-id>` or job expired |
 | 422 | Kick-off (Aidbox) | Body fails `BulkExportProfile` validation (for example empty `parameter[]`) |
 | 500 | Status (Aidbox) | Background export failed; see `BulkExportStatus.extension[BulkExportStatus.internal-error]` |
