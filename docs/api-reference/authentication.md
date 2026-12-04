@@ -241,11 +241,11 @@ Content-Type: application/fhir+json
     }
   },
   "jwks_uri": "https://partner.example.com/.well-known/jwks.json",
-  "scope": ["system/*.read"]
+  "scope": ["system/Patient.read", "system/ExplanationOfBenefit.read"]
 }
 ```
 
-Clients calling member-match or Payer-to-Payer operations also need the `client-hl7B2b` extension on the same resource.
+`scope` lists the types the client may request. Provider Access and Payer-to-Payer clients use the list from [Registering a B2B client](#registering-a-b2b-client) and also need the `client-hl7B2b` extension.
 
 ### HL7 B2B authorization extension (UDAP)
 
@@ -325,7 +325,17 @@ Content-Type: application/fhir+json
     }
   },
   "jwks_uri": "https://partner.example.com/.well-known/jwks.json",
-  "scope": ["system/*.read"],
+  "scope": [
+    "system/AllergyIntolerance.read", "system/CarePlan.read", "system/CareTeam.read",
+    "system/Condition.read", "system/Coverage.read", "system/Device.read",
+    "system/DiagnosticReport.read", "system/DocumentReference.read", "system/Encounter.read",
+    "system/ExplanationOfBenefit.read", "system/Goal.read", "system/Immunization.read",
+    "system/Location.read", "system/Medication.read", "system/MedicationDispense.read",
+    "system/MedicationRequest.read", "system/Observation.read", "system/Organization.read",
+    "system/Patient.read", "system/Practitioner.read", "system/PractitionerRole.read",
+    "system/Procedure.read", "system/Provenance.read", "system/QuestionnaireResponse.read",
+    "system/RelatedPerson.read", "system/ServiceRequest.read", "system/Specimen.read"
+  ],
   "extension": [
     {
       "url": "http://health-samurai.io/fhir/core/StructureDefinition/client-hl7B2b",
@@ -341,7 +351,7 @@ Content-Type: application/fhir+json
 {% endtab %}
 {% endtabs %}
 
-Swap `jwks_uri` and `client_assertion_types` for a `secret` to get the symmetric variant, for local stacks and sandboxes only. The extension sits at the top level of `Client`, next to `auth`. `Client` has no `identifier` element, so organization identity travels through this extension.
+Its `scope` lists every type `$davinci-data-export` can export (see [Provider Access and Payer-to-Payer scopes](#provider-access-and-payer-to-payer-scopes)). Swap `jwks_uri` and `client_assertion_types` for a `secret` to get the symmetric variant, for local stacks and sandboxes only. The extension sits at the top level of `Client`, next to `auth`. `Client` has no `identifier` element, so organization identity travels through this extension.
 
 {% hint style="warning" %}
 Write the `Client` through `/fhir` (`PUT /fhir/Client/<id>` or a `POST /fhir` transaction Bundle), not through the Aidbox base endpoint. With `BOX_FHIR_CORRECT_AIDBOX_FORMAT` enabled (the Payerbox default), the token builder reads the extension in Aidbox's internal union format (`value: {"Reference": …}`), and only `/fhir` converts `valueReference` / `valueUri` / `valueCoding` into it. A `PUT /Client/<id>` with the same body succeeds and tokens are still issued, but without `extensions.hl7-b2b`.
@@ -429,6 +439,8 @@ grant_type=client_credentials
 {% endtab %}
 {% endtabs %}
 
+The token gets only the scopes the request asks for. Each must be in the `Client` `scope`, or the request fails with `400` "not all requested scopes are allowed".
+
 ### Client JWKS
 
 At onboarding, the partner registers either a `jwks_uri` (preferred — Payerbox refreshes the cached keys per the `Cache-Control` header) or an inline `jwks` array. Each JWK must include `kty` and `kid`; RSA keys also need `n` and `e`, EC keys need `crv`, `x`, and `y`. Key rotation is non-breaking — publish the new key, keep the old one until clients have rotated, then retire the old key.
@@ -514,13 +526,19 @@ patient/Observation.rs?status=final
 
 Aidbox auto-applies the filter to every search and read under that scope. Disallowed inside `c` / `u` / `d` permissions and disallowed with `_include`, `_revinclude`, `_has`, `_assoc`, `_with`.
 
+### Provider Access and Payer-to-Payer scopes
+
+[`$davinci-data-export`](operations/davinci-data-export.md) exports US Core 6.1.0 data and ExplanationOfBenefit (CARIN BB claims and PDex prior authorizations), limited to the types the token's scope reads. Register each type explicitly, as in [Registering a B2B client](#registering-a-b2b-client), and request the same types in the token request.
+
+Do not use `system/*.read`: Aidbox expands `*` into a fixed list of 25 types that leaves out ExplanationOfBenefit and QuestionnaireResponse. A `*` token exports no claims, and a `_type` naming ExplanationOfBenefit gets `403`. A `Client` registered with `system/*.read` cannot request `system/ExplanationOfBenefit.read` either. SMART App Launch advises clients to avoid wildcard scopes and to check the `scope` the token response grants.
+
 ### Common scope sets
 
 | Surface | Recommended scopes |
 |---|---|
 | Patient Access app (read-only) | `openid fhirUser patient/*.read offline_access` |
-| Provider Access (Backend Services) | `system/*.read` |
-| Payer-to-Payer (Backend Services) | `system/*.read` |
+| Provider Access (Backend Services) | `system/<type>.read` for each type in the [B2B client example](#registering-a-b2b-client) |
+| Payer-to-Payer (Backend Services) | `system/<type>.read` for each type in the [B2B client example](#registering-a-b2b-client) |
 | PAS (Backend Services) | `system/Claim.cu system/ClaimResponse.r` |
 
 Full inventory of what a given deployment exposes is in the SMART configuration document's `scopes_supported`.
