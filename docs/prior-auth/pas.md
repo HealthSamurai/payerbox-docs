@@ -1,3 +1,7 @@
+---
+title: "PAS API: FHIR Prior Auth for CMS-0057"
+---
+
 # PAS
 
 The Payerbox PAS API enables direct submission of prior authorization requests from EHR/UM systems using FHIR. Built on the [HL7 Da Vinci Prior Authorization Support Implementation Guide](https://hl7.org/fhir/us/davinci-pas/STU2.1/).
