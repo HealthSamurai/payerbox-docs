@@ -12,6 +12,11 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 
 ### Interop APIs [`2611`](https://hub.docker.com/r/healthsamurai/interop)
 
+**Payer-to-Payer client**
+
+- Payerbox can now act as the requesting plan. The P2P client retrieves a member's history from previous and concurrent plans with `$bulk-member-match` and `$davinci-data-export`, keeps the received files in your storage, and imports the data into your FHIR server. It requires additional configuration: [contact us](https://www.health-samurai.io/docs/aidbox/overview/contact-us#where-can-i-ask-questions-or-get-help) to enable it. See [Payerbox as the requesting plan](interop-apis/payer-to-payer.md#payerbox-as-the-requesting-plan-client).
+- The P2P exchange page shows progress, matching results, and errors. **Retry** repeats failed processing, and **Request again** starts a new retrieval of the member's history. See [Exchange monitoring and follow-up](interop-apis/payer-to-payer.md#exchange-monitoring-and-follow-up).
+
 **Provider Access**
 
 - [`$provider-member-match`](api-reference/operations/provider-member-match.md) validates requests against the [`$provider-member-match` profiles](api-reference/implementation-guides.md#provider-member-match-profiles) and rejects a non-conforming request with `422` (see the [kick-off example](api-reference/operations/provider-member-match.md#kick-off)).
