@@ -270,6 +270,25 @@ Each component picks its own routing:
 - **interop / prior-auth** stay internal; enable an ingress or route only if you need direct
   external access to them.
 
+If your reverse proxy strips a path prefix before forwarding requests to Aidbox, set the
+optional `X-Original-URI` header to the URI the client requested. This preserves the public
+prefix in status URLs for `$bulk-member-match`, `$provider-member-match`, and `$davinci-data-export`.
+For example, a proxy that strips `/gw` can forward this kick-off request to Aidbox:
+
+```http
+POST /fhir/Group/$bulk-member-match HTTP/1.1
+X-Original-URI: https://payer.example/gw/fhir/Group/$bulk-member-match
+```
+
+The response includes `Content-Location: https://payer.example/gw/fhir/Group/$bulk-member-match-status/<task-id>`.
+For both member-match operations, also set the header on each status request so the manifest's
+download URL keeps the public prefix.
+
+The header accepts an absolute HTTP(S) URI or a path beginning with `/`. For a path-only value,
+Interop takes the scheme and host from Aidbox's `BOX_WEB_BASE_URL`. The path must end with the
+route Aidbox receives. If the header is absent or unusable, Interop falls back to
+`AIDBOX_PUBLIC_URL`, which defaults to `AIDBOX_URL`.
+
 TLS is issued by **cert-manager** from the `cert-manager.io/cluster-issuer` annotation — the first
 request may take a minute or two while the certificate is issued.
 

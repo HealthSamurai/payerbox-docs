@@ -173,6 +173,8 @@ POST <base>/fhir/Group/$bulk-member-match
 
 `Prefer: respond-async` is required. Requests without it are rejected with `400`.
 
+If a reverse proxy sets `X-Original-URI` to the external request URI, the `Content-Location` status URL uses the external base URL. See [Routing and TLS](../../run-payerbox/deploy.md#routing-and-tls).
+
 ### Parameters
 
 The request body is a `Parameters` resource with one or more `MemberBundle` entries, validated against the [`pdex-parameters-multi-member-match-bundle-in`](https://build.fhir.org/ig/HL7/davinci-epdx/StructureDefinition-pdex-parameters-multi-member-match-bundle-in.html) profile.
@@ -366,6 +368,8 @@ GET <base>/fhir/Group/$bulk-member-match-status/<task-id>
 ```
 
 `<task-id>` is the id at the end of the `Content-Location` from kick-off. Calls from a client other than the originating requester get `404` (cross-tenant guard).
+
+The completed manifest uses the base URL from this status request for both `request` and `output[].url`. To preserve the external path prefix in those links, configure the proxy to set `X-Original-URI` to the original URI of each polling request.
 
 ### Parameters
 

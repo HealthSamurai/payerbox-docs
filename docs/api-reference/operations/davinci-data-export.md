@@ -35,6 +35,8 @@ POST <base>/fhir/Group/<group-id>/$davinci-data-export
 
 `<group-id>` is the id of a Group resource — typically `MatchedMembers` from `$provider-member-match` or `$bulk-member-match`. `Prefer: respond-async` is required. Requests without it are rejected with `400`.
 
+If a reverse proxy sets `X-Original-URI` to the external request URI, `Content-Location` points to `<external-base>/fhir/$export-status/<job-id>`. The completed manifest's `output[].url` entries are pre-signed object storage URLs. See [Routing and TLS](../../run-payerbox/deploy.md#routing-and-tls).
+
 ### Parameters
 
 The request body must be a FHIR `Parameters` resource. Unsupported parameter names are rejected with `400`. Aidbox's `$export` also validates the body against its `BulkExportProfile` and returns `422` on shape errors (for example, an empty `parameter[]`).
