@@ -54,7 +54,7 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 - Single-organization deployments open on a home page with **Needs your attention**, **Find a member**, and **Recent changes**.
 - The single-organization menu no longer has **Organization**; its tabs moved to **Settings**, **Members**, **Data sharing**, and **Audit logs**.
 - **Settings → Portal Settings → API Documentation URL** replaces the built-in API documentation with your own link.
-- App review shows an error when **Approve** or **Decline** fails. See [Approve or Reject](fhir-app-portal/admin-portal.md#approve-or-reject).
+- App review shows an error when **Approve** or **Decline** fails. See [Approve or Decline](fhir-app-portal/admin-portal.md#approve-or-decline).
 
 **Member consent**
 
