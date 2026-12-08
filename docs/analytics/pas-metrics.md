@@ -161,7 +161,11 @@ Three things are worth knowing when you interpret the numbers:
   timing, the rows differ only by item sequence.
 - **Metric 4 counts business errors, and only on requests that were
   accepted.** An error is an entry in `ClaimResponse.error` - typically
-  an X12 error code written back by the utilization-management system.
+  an X12 error code written back by the utilization-management system,
+  or the system's refusal of a forwarded request. A forwarded request
+  that could not be delivered at all is a transport failure and is not
+  counted, although it leaves an entry in `ClaimResponse.error` too
+  (see [UM System Integration](../prior-auth/um-integration.md#what-the-provider-sees-when-delivery-fails)).
   A submission rejected up front, for example by profile validation, is
   answered with an `OperationOutcome` and never stored, so it appears in
   neither the numerator nor the denominator of this metric. To exercise

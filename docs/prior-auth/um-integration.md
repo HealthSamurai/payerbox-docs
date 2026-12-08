@@ -60,10 +60,36 @@ How a failed attempt is classified:
 | Failure | Action |
 |---|---|
 | `4xx` from the UM system | No retry — `ClaimResponse.error[]` is set, `Task` fails |
-| `5xx`, or failure before the request left the process | Retry with backoff until attempts are exhausted |
+| `401` with OAuth2 authentication | The cached token is dropped and the request is sent once more with a fresh one; a second `401` is a `4xx` as above |
+| `408` or `429` | Retry with backoff, like a `5xx` |
+| `5xx`, or failure before the request left the process | Retry with backoff until attempts are exhausted; then `ClaimResponse.error[]` is set and the `Task` fails |
 | Timeout after the request was sent | Initial submission goes `on-hold` for reconciliation; an update is retried, because the UM system deduplicates it |
 
 Update and cancel deliveries wait until the prior authorization's own delivery has settled, and carry the authorization id obtained from it.
+
+### What the provider sees when delivery fails
+
+A failed delivery is recorded as one entry in `ClaimResponse.error`. Its `code` carries an X12 reject reason first, as the PAS `ClaimResponse` profile requires, then a code of Payerbox's own (system `urn:prior-auth:um:error`) that tells a refusal from a request nobody reviewed. `code.text` holds the reason in words. Codings carry no `display`.
+
+| Case | X12 901 | Payerbox code | `code.text` |
+|---|---|---|---|
+| The UM system refused the request (`4xx`) | `33`, on loop `2000E` | `um-rejected` | `HTTP <status>`, followed by the UM system's own message when it sent one |
+| The UM system does not take the operation (see below) | `41`, with follow-up action `N` | `um-rejected` | The refusal, naming the UM system |
+| The request was not delivered: attempts exhausted, or the request it follows was never delivered | `80` | `um-delivery` | `delivery failed after retries: …`, or the reason the follow-up could not be sent |
+
+The follow-up action (X12 889, extension `errorFollowupAction`) is written only where it is certain. A request that was not delivered is not delivered again when the same `Claim` is submitted a second time; that submission is answered from what is stored, like any [duplicate](../api-reference/operations/claim-submit.md#duplicate-submissions).
+
+When a decision for a request arrives after a follow-up to it has already failed, the decision is written and the follow-up's error is removed from the `ClaimResponse`.
+
+### Follow-ups the UM system does not take
+
+`steps.pas.accepts` in the [`UMTenantConfig`](../api-reference/configuration-resources/um-tenant-config.md#how-each-step-is-worked) lists the follow-up operations a UM system takes. An update or a cancel outside the list is refused by `Claim/$submit` with `422` and an `OperationOutcome` (`business-rule`), and nothing is stored:
+
+```
+The reviewer of this authorization (Acme UM) does not take cancellations through this interface.
+```
+
+A line withdrawn with the `infoCancelled` modifier extension counts as a cancellation, like one marked with certificationType `3`. A follow-up accepted before its UM system was known is checked at delivery instead; a refusal is then recorded on the `ClaimResponse` as in the table above.
 
 ## Status refresh on `$inquire`
 
@@ -101,7 +127,7 @@ An `invalid` tenant is excluded from routing — its Claims are stored and retur
 
 ## Current limitations
 
-- `guidingcare` is [scheduled for deprecation](#choosing-a-connector) and does not forward cancel requests; such a Task is parked for manual handling.
+- `guidingcare` is [scheduled for deprecation](#choosing-a-connector) and does not take cancel requests: a cancel is [refused at `Claim/$submit`](#follow-ups-the-um-system-does-not-take).
 - `pas-passthrough` has no correlation search, so an ambiguous initial submission goes to manual review instead of being reconciled automatically.
 - The worker runs as a single instance per deployment.
 
