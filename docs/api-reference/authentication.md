@@ -369,7 +369,7 @@ Do not give a B2B client an `AccessPolicy` of its own (such as `engine: allow`),
 
 A B2B client reaches only the Groups of its own organization: those that carry the identifier from its `hl7-b2b` claim, in `Group.identifier` or in the `match` characteristic's `valueReference.identifier`. `$provider-member-match` and `$bulk-member-match` write it on the `MatchedMembers` Group; for an attribution list you create yourself, put the provider's identifier in `Group.identifier`.
 
-- **Read:** `GET /fhir/Group/<id>` returns the Group when the client owns it, and `403` otherwise, including when the Group does not exist. `NonMatchedMembers` and `ConsentConstrainedMembers` record no owner, so they are not readable by id; their content is in the operation's NDJSON output. `_history` is not available.
+- **Read:** `GET /fhir/Group/<id>` returns the Group when the client owns it, and `403` otherwise, including when the Group does not exist. `NonMatchedMembers` and `ConsentConstrainedMembers` carry neither `Group.identifier` nor a `match` characteristic, so they are not readable by id; their content is in the operation's NDJSON output. `_history` is not available.
 - **Search:** `GET /fhir/Group` requires `identifier=<system>|<value>` equal to the client's own claim (`organization_id` `<system>#<value>`, split on the last `#`). Only `identifier`, `code`, `type`, `_count`, `_sort`, `_page` and `_elements` are allowed; any other parameter, a second `identifier`, or a comma-separated list returns `403`. Send searches as `GET`: a `POST` with `X-HTTP-Method-Override` returns `403` for B2B clients.
 
 ```http
@@ -397,9 +397,9 @@ Operations that read the claim:
 |---|---|
 | [`$bulk-member-match`](operations/bulk-member-match.md) | Requesting-payer identity; stamped onto `MatchedMembers`; matched against Consent `provision.actor[role=IRCP]` |
 | [`$provider-member-match`](operations/provider-member-match.md) | Caller identity |
-| [`$davinci-data-export`](operations/davinci-data-export.md) (`payertopayer`) | Gates the opt-in export and resolves the requesting payer |
+| [`$davinci-data-export`](operations/davinci-data-export.md) | Group owner check for every `exportType`; for `payertopayer`, also gates the opt-in export and resolves the requesting payer |
 
-A non-admin caller without the claim gets `403` from Aidbox. If its own access policy lets the request through, the interop app answers `403` from the member-match operations and `401` from `$davinci-data-export`.
+A caller without the claim gets `403` from Aidbox: the Interop app's policies admit only B2B clients. If an access policy of its own lets the request through, the interop app answers `401` from a `payertopayer` `$davinci-data-export` and `403` from the other operations. `$bulk-member-match` and the provider `$davinci-data-export` exportTypes accept such a caller only when its client id is listed in `INTEROP_ADMIN_CLIENT_IDS` (default `box-ui`).
 
 #### Claim missing from an issued token
 
