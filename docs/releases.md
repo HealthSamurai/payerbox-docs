@@ -6,6 +6,68 @@ description: "Notable changes across Payerbox: the Interop APIs, the Prior Auth 
 
 This page tracks notable changes across Payerbox: the Interop APIs, the Prior Auth (ePA) APIs, and the FHIR App Portal. Releases are listed newest first. The apps run on an Aidbox FHIR server; each component heading links to its image on Docker Hub.
 
+## November 2026 (`2611`)
+
+- Published the [Prior Auth Integration Guide](prior-auth/integration-guide.md) for EHR and prior authorization systems connecting to CRD, DTR, and PAS.
+
+### Interop APIs [`2611`](https://hub.docker.com/r/healthsamurai/interop)
+
+**Provider Access**
+
+- [`$provider-member-match`](api-reference/operations/provider-member-match.md) validates requests against the [`$provider-member-match` profiles](api-reference/implementation-guides.md#provider-member-match-profiles) and rejects a non-conforming request with `422` (see the [kick-off example](api-reference/operations/provider-member-match.md#kick-off)).
+- `MatchedMembers` is always returned, even when no member matched. See the [output example](api-reference/operations/provider-member-match.md#output-download).
+- A member goes to `NonMatchedMembers` when its treatment attestation `Consent` is not an active permit in force now, or does not name both the member and the caller's organization. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
+
+**Payer-to-Payer and Provider Access**
+
+- [`$bulk-member-match`](api-reference/operations/bulk-member-match.md#matching-behavior) links the persisted `Consent` to local `Organization` resources by identifier, so a `Consent` naming payers by NPI only no longer leaves `payertopayer` exports empty.
+- A member matches only on demographics plus the member ID on their Coverage; demographics alone no longer match. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
+- B2B clients no longer need an `AccessPolicy` of their own, and the Interop APIs no longer grant them the native `Group/{id}/$export`. Delete any `AccessPolicy` you created for them: it still grants the native export and bypasses the export filters. See [Access for B2B clients](api-reference/authentication.md#access-for-b2b-clients).
+- A B2B client reads and exports only the Groups of its own organization; other Groups return `403`. See [Auth](api-reference/operations/davinci-data-export.md#auth) and the [kick-off example](api-reference/operations/davinci-data-export.md#kick-off).
+- [`$davinci-data-export`](api-reference/operations/davinci-data-export.md) without `_type` exports only the US Core types and `ExplanationOfBenefit` that the token's scope allows; a `_type` naming any other type is rejected with `400`. See [Provider Access and Payer-to-Payer scopes](api-reference/authentication.md#provider-access-and-payer-to-payer-scopes).
+- [Export tracking](api-reference/operations/davinci-data-export.md#export-tracking) is written when the export completes, not at kick-off.
+- Consent periods given as a year or a year and month (`2026`, `2026-06`) are now supported.
+- Behind a proxy that sets `X-Original-URI`, status and manifest URLs follow the URL the client called.
+- Member matching and export tracking no longer misread results longer than one page when the Interop APIs cannot reach `BOX_WEB_BASE_URL`.
+- Cancelling a member match task as it completes no longer loses the cancellation.
+
+### Prior Auth (ePA) APIs [`2611`](https://hub.docker.com/r/healthsamurai/prior-auth)
+
+**PAS**
+
+- [`Claim/$submit`](api-reference/operations/claim-submit.md) rejects with `422` a request Bundle that carries a `ClaimResponse` or a `Task` reserved for Payerbox.
+- Under PAS 2.1.0, an update can itself be updated or cancelled, and a resent update or cancel returns the existing `ClaimResponse`. See [Update flow](api-reference/operations/claim-submit.md#update-flow) and the [update example](api-reference/operations/claim-submit.md#update).
+- [`Claim/$inquire`](api-reference/operations/claim-inquire.md) finds the request by `Claim.identifier` as well as by `Claim.id`.
+- [`$submit-attachment`](api-reference/operations/submit-attachment.md) with the `TrackingId` of an updated request applies to the authorization's `ClaimResponse`. See the [example](api-reference/operations/submit-attachment.md#example).
+
+**UM integration**
+
+- Under PAS 2.1.0, UM decisions on updates and cancels now reach the authorization's `ClaimResponse`.
+- Updates and cancels go to the UM system that holds the authorization; `Claim/$submit` rejects them with `422` if the authorization was never delivered. See [Delivery lifecycle](prior-auth/um-integration.md#delivery-lifecycle).
+- `Claim/$submit` rejects with `422` an update or cancel of an authorization delegated through `pas-passthrough` when its `Claim.identifier` lacks `system` or `value`. See [Choosing a connector](prior-auth/um-integration.md#choosing-a-connector).
+- A request saved by `Claim/$submit` but not queued for delivery is now picked up by the delivery worker.
+
+### FHIR App Portal [`2611`](https://hub.docker.com/r/healthsamurai/fhir-app-portal)
+
+**Admin Portal**
+
+- Single-organization deployments open on a home page with **Needs your attention**, **Find a member**, and **Recent changes**.
+- The single-organization menu no longer has **Organization**; its tabs moved to **Settings**, **Members**, **Data sharing**, and **Audit logs**.
+- **Settings → Portal Settings → API Documentation URL** replaces the built-in API documentation with your own link.
+- App review shows an error when **Approve** or **Decline** fails. See [Approve or Reject](fhir-app-portal/admin-portal.md#approve-or-reject).
+
+**Member consent**
+
+- In single-organization deployments, consent settings moved to **Data sharing → Consent** and **Data sharing → Payer-to-Payer plans**. See [Consent Settings](fhir-app-portal/consent-settings.md).
+
+**Developer Portal**
+
+- **Submit for Review** asks for confirmation, and the SMART app page shows the **Authorize URL** and **Token URL**. See [SMART App](fhir-app-portal/smart-app.md).
+
+**SMART on FHIR access**
+
+- Apps with `patient/` scopes can no longer read `Account`, `AuditEvent`, `Group`, `List`, or `Person`. Requires Aidbox `2611`, the updated init bundles, and `BOX_SECURITY_SMART_PATIENT_COMPARTMENT=http://smartbox.hs/CompartmentDefinition/smart-patient` on the admin and developer Aidbox. See [Scopes](api-reference/authentication.md#scopes).
+
 ## October 2026 (`2610`)
 
 ### Interop APIs [`2610`](https://hub.docker.com/r/healthsamurai/interop)
