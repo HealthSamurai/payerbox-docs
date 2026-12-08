@@ -66,7 +66,16 @@ Hook-context resources (context and prefetch content) are validated before they 
 FHIR_VALIDATION_LENIENT=true
 ```
 
-In lenient mode, terminology display-name mismatches and referenced-resource profile mismatches are logged as warnings and the hook proceeds; only structural and profile errors fail the request. Default (unset) — strict. The same flag also controls [PAS submission validation](pas.md#validation-strictness).
+In lenient mode, terminology display-name mismatches and referenced-resource profile mismatches are logged as warnings and the hook proceeds. Default (unset) — strict. The same flag also controls [PAS submission validation](pas.md#validation-strictness).
+
+Structural and profile errors are treated by where the resource came from:
+
+- On a resource of the hook context itself, such as an entry of `draftOrders`, the error fails the request in both modes.
+- On a prefetch resource that is not also part of the hook context, lenient mode leaves the resource out instead: it is logged as a warning and not stored, and the hook proceeds without it. This happens only when every such error is on prefetch resources. The Decision Service still receives the prefetch exactly as the EHR sent it.
+
+Strict mode never leaves a resource out.
+
+If a context resource references a prefetch resource that was left out, the reference is resolved like any other missing one: from the EHR's `fhirServer` when it serves a valid copy, otherwise as described below. When the request fails on such a reference, the OperationOutcome names the resource and says why it was left out.
 
 Context references that cannot be resolved, even from the EHR's `fhirServer` (the referenced resources may exist only in the EHR's own store), fail the hook request unless a separate flag is set:
 
