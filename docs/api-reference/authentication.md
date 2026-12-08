@@ -357,6 +357,26 @@ Its `scope` lists every type `$davinci-data-export` can export (see [Provider Ac
 Write the `Client` through `/fhir` (`PUT /fhir/Client/<id>` or a `POST /fhir` transaction Bundle), not through the Aidbox base endpoint. With `BOX_FHIR_CORRECT_AIDBOX_FORMAT` enabled (the Payerbox default), the token builder reads the extension in Aidbox's internal union format (`value: {"Reference": …}`), and only `/fhir` converts `valueReference` / `valueUri` / `valueCoding` into it. A `PUT /Client/<id>` with the same body succeeds and tokens are still issued, but without `extensions.hl7-b2b`.
 {% endhint %}
 
+#### Access for B2B clients
+
+A B2B client needs no `AccessPolicy` of its own. The Interop app registers the policies that a client with the `hl7-b2b` claim uses: the Interop operations, polling and cancelling the `$export-status` of export jobs the same client started (another client's job gets `403`), and reading and searching the client's own `Group` resources (see [Reading and finding Groups](#reading-and-finding-groups)). The native `$export` is not granted. Exports go through [`$davinci-data-export`](operations/davinci-data-export.md), which applies the consent, financial-field, drug-claim and lookback filters.
+
+{% hint style="warning" %}
+Do not give a B2B client an `AccessPolicy` of its own (such as `engine: allow`), and do not approve it as a FHIR App Portal backend service. Policies add up, and either one grants the native `$export` or direct reads that skip those filters. If you created one under earlier versions of this page (for example `allow-test-payer-client`, `allow-test-provider-client`), delete it with `DELETE /AccessPolicy/<id>`.
+{% endhint %}
+
+#### Reading and finding Groups
+
+A B2B client reaches only the Groups of its own organization: those that carry the identifier from its `hl7-b2b` claim, in `Group.identifier` or in the `match` characteristic's `valueReference.identifier`. `$provider-member-match` and `$bulk-member-match` write it on the `MatchedMembers` Group; for an attribution list you create yourself, put the provider's identifier in `Group.identifier`.
+
+- **Read:** `GET /fhir/Group/<id>` returns the Group when the client owns it, and `403` otherwise, including when the Group does not exist. `NonMatchedMembers` and `ConsentConstrainedMembers` carry neither `Group.identifier` nor a `match` characteristic, so they are not readable by id; their content is in the operation's NDJSON output. `_history` is not available.
+- **Search:** `GET /fhir/Group` requires `identifier=<system>|<value>` equal to the client's own claim (`organization_id` `<system>#<value>`, split on the last `#`). Only `identifier`, `code`, `type`, `_count`, `_sort`, `_page` and `_elements` are allowed; any other parameter, a second `identifier`, or a comma-separated list returns `403`. Send searches as `GET`: a `POST` with `X-HTTP-Method-Override` returns `403` for B2B clients.
+
+```http
+GET /fhir/Group?identifier=http://hl7.org/fhir/sid/us-npi|1982947230&code=http://hl7.org/fhir/us/davinci-pdex/CodeSystem/PdexMultiMemberMatchResultCS|match&_sort=-_lastUpdated
+Authorization: Bearer <token>
+```
+
 #### Identifier systems
 
 `organization_id` is a single string in `<system-uri>#<value>` form, split on the **last** `#`. Any identifier system works: NPI, NAIC, or CARIN BB `payerid`.
@@ -377,9 +397,9 @@ Operations that read the claim:
 |---|---|
 | [`$bulk-member-match`](operations/bulk-member-match.md) | Requesting-payer identity; stamped onto `MatchedMembers`; matched against Consent `provision.actor[role=IRCP]` |
 | [`$provider-member-match`](operations/provider-member-match.md) | Caller identity |
-| [`$davinci-data-export`](operations/davinci-data-export.md) (`payertopayer`) | Gates the opt-in export and resolves the requesting payer |
+| [`$davinci-data-export`](operations/davinci-data-export.md) | Group owner check for every `exportType`; for `payertopayer`, also gates the opt-in export and resolves the requesting payer |
 
-A non-admin caller without the claim gets `403` from the member-match operations and `401` from `$davinci-data-export`.
+A caller without the claim gets `403` from Aidbox: the Interop app's policies admit only B2B clients. If an access policy of its own lets the request through, the interop app answers `401` from a `payertopayer` `$davinci-data-export` and `403` from the other operations. `$bulk-member-match` and the provider `$davinci-data-export` exportTypes accept such a caller only when its client id is listed in `INTEROP_ADMIN_CLIENT_IDS` (default `box-ui`).
 
 #### Claim missing from an issued token
 
@@ -464,7 +484,7 @@ Content-Type: application/json
 }
 ```
 
-An access policy must grant the client access to whatever resources it will read or write.
+An access policy must grant the client access to whatever resources it will read or write. B2B clients are the exception: see [Access for B2B clients](#access-for-b2b-clients).
 
 ### Token request
 

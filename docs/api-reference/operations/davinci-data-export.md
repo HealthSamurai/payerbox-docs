@@ -19,9 +19,9 @@ The kick-off endpoint is owned by Payerbox's interop app; status polling, output
 
 ## Auth
 
-SMART Backend Services and Client Credentials. The caller's OAuth client must be allowed to read the Group and the resource types referenced by `_type` (and their referenced resources, since Aidbox `$export` chases references). The export carries only the types the token's scope reads. Claims need `system/ExplanationOfBenefit.read`, which `system/*.read` does not grant (see [Provider Access and Payer-to-Payer scopes](../authentication.md#provider-access-and-payer-to-payer-scopes)). See [Authentication](../authentication.md).
+SMART Backend Services and Client Credentials. A B2B client needs no access policy of its own (see [Access for B2B clients](../authentication.md#access-for-b2b-clients)). The export carries only the types the token's scope reads. Claims need `system/ExplanationOfBenefit.read`, which `system/*.read` does not grant (see [Provider Access and Payer-to-Payer scopes](../authentication.md#provider-access-and-payer-to-payer-scopes)). See [Authentication](../authentication.md).
 
-`provider-download` is limited to the organization the Group belongs to. The interop app compares the caller's [UDAP HL7 B2B `organization_id` claim](../authentication.md#hl7-b2b-authorization-extension-udap) with the identifiers recorded on the Group (every `Group.identifier` entry, plus `characteristic.valueReference.identifier` of the `match` characteristic that `$provider-member-match` writes) and requires the same `system` and `value`. Any other caller gets `403`, including a caller whose token has no such claim and any caller of a Group that records no identifier. The check runs before the Group's `active` flag and profile are looked at.
+Every `exportType` is limited to the organization the Group belongs to. The interop app compares the caller's [UDAP HL7 B2B `organization_id` claim](../authentication.md#hl7-b2b-authorization-extension-udap) with the identifiers recorded on the Group (every `Group.identifier` entry, plus `characteristic.valueReference.identifier` of the `match` characteristic that `$provider-member-match` and `$bulk-member-match` write) and requires the same `system` and `value`. Any other caller gets `403`. A caller whose token has no such claim, or a caller of a Group that records no identifier, passes only when its client id is listed in the interop app's `INTEROP_ADMIN_CLIENT_IDS` (default `box-ui`). The check runs before the Group's `active` flag and profile are looked at.
 
 `payertopayer` gates the opt-in export on the [UDAP HL7 B2B `organization_id` claim](../authentication.md#hl7-b2b-authorization-extension-udap); the interop app fails closed with `401` when the caller's token carries no such claim.
 
@@ -195,7 +195,7 @@ An opt-out counts only while its `provision.period` is in force. Members left ou
 GET <base>/fhir/$export-status/<job-id>
 ```
 
-Served by Aidbox per the [FHIR Bulk Data status spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-status-request). `<job-id>` is the id at the end of the `Content-Location` from kick-off.
+Served by Aidbox per the [FHIR Bulk Data status spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-status-request). `<job-id>` is the id at the end of the `Content-Location` from kick-off. A B2B client polls only jobs its own client started; another client's job returns `403`.
 
 ### Parameters
 
@@ -205,6 +205,7 @@ Served by Aidbox per the [FHIR Bulk Data status spec](https://hl7.org/fhir/uv/bu
 | completed | 200 | `Content-Type: application/json` | [Bulk Data manifest](https://hl7.org/fhir/uv/bulkdata/export.html#response---complete-status) |
 | failed | 500 | — | `BulkExportStatus` resource carrying `status="error"` and an `extension[BulkExportStatus.internal-error]` |
 | not found / expired | 404 | — | `OperationOutcome` |
+| started by another client | 403 | — | `OperationOutcome` |
 
 An export that produces no files completes with `200`, but Aidbox leaves the `output` element out of the manifest instead of returning an empty array. This is what an export of a `MatchedMembers` Group with no members returns, so treat `200` as completion rather than waiting for `output`.
 
@@ -307,7 +308,7 @@ Body (one resource per line):
 DELETE <base>/fhir/$export-status/<job-id>
 ```
 
-Served by Aidbox per the [FHIR Bulk Data cancel spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-delete-request). Returns `202 Accepted` for a known job (running or terminal) and `404` for an unknown id.
+Served by Aidbox per the [FHIR Bulk Data cancel spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-delete-request). Returns `202 Accepted` for a known job (running or terminal) and `404` for an unknown id. A B2B client cancels only jobs its own client started; another client's job returns `403`.
 
 ### Example
 
@@ -337,11 +338,12 @@ HTTP/1.1 202 Accepted
 | 400 | Kick-off (interop) | Caller `_typeFilter` naming `ExplanationOfBenefit` |
 | 400 | Kick-off (interop) | `_since` after `_until` |
 | 401 | Kick-off (interop) | `payertopayer` export whose access token carries no UDAP HL7 B2B `organization_id` claim; the opt-in gate fails closed |
-| 403 | Kick-off (interop) | `provider-download` export of a Group whose identifiers do not include the caller's UDAP HL7 B2B `organization_id`, or by a caller without that claim |
+| 403 | Kick-off (interop) | Any `exportType`: the Group's identifiers do not include the caller's UDAP HL7 B2B `organization_id`, or the caller has no such claim and is not in `INTEROP_ADMIN_CLIENT_IDS` |
 | 422 | Kick-off (interop) | `exportType` is a recognized Da Vinci canonical this server does not yet translate |
 | 422 | Kick-off (interop) | Group `meta.profile` incompatible with `exportType` |
 | 422 | Kick-off (interop) | Group is inactive |
 | 404 | Kick-off (Aidbox) | `Group/<id>` not found |
+| 403 | Status / cancel (Aidbox) | The job was started by another client |
 | 404 | Status / cancel (Aidbox) | Unknown `<job-id>` or job expired |
 | 422 | Kick-off (Aidbox) | Body fails `BulkExportProfile` validation (for example empty `parameter[]`) |
 | 500 | Status (Aidbox) | Background export failed; see `BulkExportStatus.extension[BulkExportStatus.internal-error]` |
