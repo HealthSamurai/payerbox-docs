@@ -60,7 +60,8 @@ How a failed attempt is classified:
 | Failure | Action |
 |---|---|
 | `4xx` from the UM system | No retry — `ClaimResponse.error[]` is set, `Task` fails |
-| `401` with OAuth2 authentication | The cached token is dropped and the request is sent once more with a fresh one; a second `401` is a `4xx` as above |
+| `401` with OAuth2 authentication | The cached token is dropped and the request is sent once more with a fresh one |
+| `401` after that, or `403` | No retry. Recorded as not delivered rather than as a refusal: the UM system did not look at the request, and Payerbox's credentials or access have to be put right |
 | `408` or `429` | Retry with backoff, like a `5xx` |
 | `5xx`, or failure before the request left the process | Retry with backoff until attempts are exhausted; then `ClaimResponse.error[]` is set and the `Task` fails |
 | Timeout after the request was sent | Initial submission goes `on-hold` for reconciliation; an update is retried, because the UM system deduplicates it |
@@ -75,11 +76,13 @@ A failed delivery is recorded as one entry in `ClaimResponse.error`. Its `code` 
 |---|---|---|---|
 | The UM system refused the request (`4xx`) | `33`, on loop `2000E` | `um-rejected` | `HTTP <status>`, followed by the UM system's own message when it sent one |
 | The UM system does not take the operation (see below) | `41`, with follow-up action `N` | `um-rejected` | The refusal, naming the UM system |
-| The request was not delivered: attempts exhausted, or the request it follows was never delivered | `80` | `um-delivery` | `delivery failed after retries: …`, or the reason the follow-up could not be sent |
+| The request was not delivered: attempts exhausted, access refused (`401`, `403`), or the request it follows did not go through | `80` | `um-delivery` | `delivery failed after retries: …`, `HTTP 401`, or the reason the follow-up could not be sent |
 
 The follow-up action (X12 889, extension `errorFollowupAction`) is written only where it is certain. A request that was not delivered is not delivered again when the same `Claim` is submitted a second time; that submission is answered from what is stored, like any [duplicate](../api-reference/operations/claim-submit.md#duplicate-submissions).
 
 When a decision for a request arrives after a follow-up to it has already failed, the decision is written and the follow-up's error is removed from the `ClaimResponse`.
+
+A follow-up that cannot be sent because the request it follows failed does not replace that request's error: the `ClaimResponse` keeps saying why the authorization itself did not go through.
 
 ### Follow-ups the UM system does not take
 

@@ -59,7 +59,7 @@ provider on the original claim.
 ## The package
 
 - **Download:**
-  [`io.healthsamurai.pas-metrics-0.1.9.tar.gz`](https://storage.googleapis.com/payerbox-public/io.healthsamurai.pas-metrics-0.1.9.tar.gz)
+  [`io.healthsamurai.pas-metrics-0.1.12.tar.gz`](https://storage.googleapis.com/payerbox-public/io.healthsamurai.pas-metrics-0.1.12.tar.gz)
 - **Contents:** 26 SQL-on-FHIR resources - 10 `ViewDefinition`s and
   16 `Library` resources (6 source/model wrappers plus one per
   metric).
@@ -82,7 +82,7 @@ Content-Type: application/json
 {
   "resourceType": "Parameters",
   "parameter": [
-    {"name": "package", "valueString": "https://storage.googleapis.com/payerbox-public/io.healthsamurai.pas-metrics-0.1.9.tar.gz"}
+    {"name": "package", "valueString": "https://storage.googleapis.com/payerbox-public/io.healthsamurai.pas-metrics-0.1.12.tar.gz"}
   ]
 }
 ```
@@ -90,14 +90,14 @@ Content-Type: application/json
 The fetch is anonymous and happens from the Aidbox process, so this
 form needs the instance to reach the bucket. Where it cannot - an
 isolated or air-gapped deployment - download the tarball, put it where
-Aidbox can read it, and pass a `file:///path/to/io.healthsamurai.pas-metrics-0.1.9.tar.gz`
+Aidbox can read it, and pass a `file:///path/to/io.healthsamurai.pas-metrics-0.1.12.tar.gz`
 location instead. Both forms take the same install path.
 
 Re-running either is safe: canonical resources upsert by URL, so
 installing the same version twice leaves one copy.
 
 Alternatively, serve it from a package registry and reference it by
-`io.healthsamurai.pas-metrics#0.1.9` in `BOX_BOOTSTRAP_FHIR_PACKAGES`
+`io.healthsamurai.pas-metrics#0.1.12` in `BOX_BOOTSTRAP_FHIR_PACKAGES`
 or an init bundle. Note that `BOX_BOOTSTRAP_FHIR_PACKAGES` only
 installs into an empty package store - on a live instance use
 `$fhir-package-install`. See
@@ -177,7 +177,7 @@ the Aidbox docs on Notebooks) - one `sql-query` cell per metric, resolved by
 `Library` url. It is published beside the package:
 
 - **Download:**
-  [`io.healthsamurai.pas-metrics-0.1.9-notebook.json`](https://storage.googleapis.com/payerbox-public/io.healthsamurai.pas-metrics-0.1.9-notebook.json)
+  [`io.healthsamurai.pas-metrics-0.1.12-notebook.json`](https://storage.googleapis.com/payerbox-public/io.healthsamurai.pas-metrics-0.1.12-notebook.json)
 
 Create it like any other resource, once the package itself is installed:
 
