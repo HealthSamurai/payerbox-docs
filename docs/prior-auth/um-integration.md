@@ -72,7 +72,7 @@ Update and cancel deliveries wait until the prior authorization's own delivery h
 
 A failed delivery is recorded as one entry in `ClaimResponse.error`. Its `code` carries an X12 reject reason first, as the PAS `ClaimResponse` profile requires, then a code of Payerbox's own (system `urn:prior-auth:um:error`) that tells a refusal from a request nobody reviewed. `code.text` holds the reason in words. Codings carry no `display`.
 
-What the UM system itself said is quoted and attributed to it by the config's `title`, for example `Acme UM answered HTTP 400: "member id is not known"`. Those words are passed on as they came, on one line and within 500 characters; everything outside the quotes is Payerbox's.
+What the UM system itself said is quoted and attributed to it by the config's `title`, or by the resource id when there is no title, for example `Acme UM answered HTTP 400: "member id is not known"`. Those words are passed on as they came, on one line; everything outside the quotes is Payerbox's. The whole text stays within 500 characters: longer words are cut inside the quotes and end with `…`.
 
 | Case | X12 901 | Payerbox code | `code.text` |
 |---|---|---|---|
@@ -83,6 +83,8 @@ What the UM system itself said is quoted and attributed to it by the config's `t
 The follow-up action (X12 889, extension `errorFollowupAction`) is written only where it is certain. A request that was not delivered is not delivered again when the same `Claim` is submitted a second time; that submission is answered from what is stored, like any [duplicate](../api-reference/operations/claim-submit.md#duplicate-submissions).
 
 When a decision for a request arrives after a follow-up to it has already failed, the decision is written and the follow-up's error is removed from the `ClaimResponse`.
+
+With the `pas-passthrough` connector the UM system's `disposition` and `processNote` travel with its answer: they are written to the `ClaimResponse` as sent, and a later answer that carries none removes the earlier ones. A note that FHIR would not accept is passed on without the offending element, or left out when it has no text.
 
 A follow-up that cannot be sent because the request it follows failed does not replace that request's error: the `ClaimResponse` keeps saying why the authorization itself did not go through.
 

@@ -184,7 +184,7 @@ By default the way Payerbox works with a UM system on each step follows from the
 <tr><th>Element</th><th>Card.</th><th>Type</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>title</code></td><td>0..1</td><td>string</td><td>The UM system's name as providers should read it. Used in the message of a refused follow-up; the resource id is used when absent</td></tr>
+<tr><td><code>title</code></td><td>0..1</td><td>string</td><td>The UM system's name as providers should read it. Names the UM system in the error text of a failed delivery and of a refused follow-up; the resource id is used when absent or blank</td></tr>
 <tr><td><code>steps.crd.mode</code></td><td>0..1</td><td>code</td><td><code>proxy</code> (hooks are forwarded to <code>crd.baseUrl</code>), <code>static</code> (every order is answered "authorization needed" with <code>crd.questionnaire</code>) or <code>none</code> (the plan's own decision service answers). Default: <code>proxy</code> when <code>crd.baseUrl</code> is set, else <code>static</code> when <code>crd.questionnaire</code> is set, else <code>none</code></td></tr>
 <tr><td><code>steps.dtr.mode</code></td><td>0..1</td><td>code</td><td><code>proxy</code> (DTR requests are forwarded to <code>dtr.baseUrl</code>) or <code>payer</code> (the plan's own Aidbox answers). Default: <code>proxy</code> when <code>dtr.baseUrl</code> is set, else <code>payer</code></td></tr>
 <tr><td><code>steps.pas.decision</code></td><td>0..1</td><td>code</td><td><code>subscription</code> (the UM system posts its decisions) or <code>inquire</code> (Payerbox asks for them). Default: <code>subscription</code> when <code>notification.clientId</code> is set, else <code>inquire</code></td></tr>
