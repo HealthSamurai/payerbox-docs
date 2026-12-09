@@ -83,7 +83,7 @@ What the UM system itself said is quoted and attributed to it by the config's `t
 
 The follow-up action (X12 889, extension `errorFollowupAction`) is written only where it is certain. A request that was not delivered is not delivered again when the same `Claim` is submitted a second time; that submission is answered from what is stored, like any [duplicate](../api-reference/operations/claim-submit.md#duplicate-submissions).
 
-When a decision arrives after an error was written to the `ClaimResponse`, whichever way it arrives (the answer to a delivery, a notification, a status refresh), the decision is written and the earlier error is removed, in the stored resource and in the response of the `Claim/$inquire` that fetched it. An answer that carries errors of its own keeps them. An answer that is still `queued` decides nothing and leaves an earlier error where it is.
+When a decision arrives after an error was written to the `ClaimResponse`, whichever way it arrives (the answer to a delivery, a notification, a status refresh), the decision is written and the earlier error is removed, in the stored resource and in the response of the `Claim/$inquire` that fetched it. An answer that carries errors of its own keeps them. A notification or a status refresh that is still `queued` decides nothing and leaves an earlier error where it is.
 
 With the `pas-passthrough` connector the UM system's `disposition` and `processNote` travel with its answer: they are written to the `ClaimResponse` as sent, and a later answer that carries none removes the earlier ones. A note is passed on without a `type` or `number` FHIR would not accept and without elements a note does not have, and is left out when it has no text; a line's `noteNumber` that points at a note left out is removed.
 
@@ -94,7 +94,7 @@ The `ClaimResponse` is stored as a whole, so one element of the answer that FHIR
 
 The decision itself (`outcome`, `preAuthRef`, the lines) is never reduced. If it is refused as well, nothing is stored and the provider is told so, as in the table above.
 
-Two things are removed from an answer before it is stored at all, because the store cannot hold them: a NUL character in a string, and an empty array.
+Two things are removed from an answer before it is stored at all, because the store cannot hold them: a NUL character in a string, and an empty array or object, at any depth.
 
 A follow-up that cannot be sent because the request it follows failed does not replace that request's error: the `ClaimResponse` keeps saying why the authorization itself did not go through.
 
