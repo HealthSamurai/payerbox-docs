@@ -79,12 +79,20 @@ What the UM system itself said is quoted and attributed to it by the config's `t
 | The UM system refused the request (`4xx`) | `33`, on loop `2000E` | `um-rejected` | `<UM system> answered HTTP <status>`, followed by the UM system's own message in quotes when it sent one |
 | The UM system does not take the operation (see below) | `41`, with follow-up action `N` | `um-rejected` | The refusal, naming the UM system |
 | The request was not delivered: attempts exhausted, access refused (`401`, `403`), or the request it follows did not go through | `80` | `um-delivery` | `delivery failed after retries: …`, `<UM system> answered HTTP 401`, or the reason the follow-up could not be sent |
+| The UM system answered, and the answer could not be stored even in a reduced form (see below) | `80` | `um-delivery` | `The reviewer answered, but its answer could not be recorded`. Not retried; the UM Task keeps the answer and the store's reason |
 
 The follow-up action (X12 889, extension `errorFollowupAction`) is written only where it is certain. A request that was not delivered is not delivered again when the same `Claim` is submitted a second time; that submission is answered from what is stored, like any [duplicate](../api-reference/operations/claim-submit.md#duplicate-submissions).
 
-When a decision for a request arrives after a follow-up to it has already failed, the decision is written and the follow-up's error is removed from the `ClaimResponse`.
+When a decision arrives after an error was written to the `ClaimResponse`, whichever way it arrives (the answer to a delivery, a notification, a status refresh), the decision is written and the earlier error is removed. An answer that carries errors of its own keeps them.
 
 With the `pas-passthrough` connector the UM system's `disposition` and `processNote` travel with its answer: they are written to the `ClaimResponse` as sent, and a later answer that carries none removes the earlier ones. A note is passed on without a `type` or `number` FHIR would not accept and without elements a note does not have, and is left out when it has no text; a line's `noteNumber` that points at a note left out is removed.
+
+The `ClaimResponse` is stored as a whole, so one element of the answer that FHIR validation refuses would cost the decision that came with it. When that happens Payerbox stores less of the answer, in this order:
+
+1. without the display texts validation called wrong, the codes kept. A review action sent as `Not certified` where the code system says `Not Certified` is stored with its code and no display;
+2. without `disposition`, the notes and the lines' `noteNumber`. The note `The reviewer sent notes with this decision that could not be recorded here.` takes the notes' place.
+
+The decision itself (`outcome`, `preAuthRef`, the lines) is never reduced. If it is refused as well, nothing is stored and the provider is told so, as in the table above.
 
 A follow-up that cannot be sent because the request it follows failed does not replace that request's error: the `ClaimResponse` keeps saying why the authorization itself did not go through.
 
@@ -100,7 +108,7 @@ A line withdrawn with the `infoCancelled` modifier extension counts as a cancell
 
 ## Status refresh on `$inquire`
 
-By default `Claim/$inquire` answers from the stored `ClaimResponse`. With `inquireRefresh: true`, Payerbox queries the UM system for a live decision when the stored outcome is still `queued`, persists anything it gets back, and falls through to the stored response on any failure.
+By default `Claim/$inquire` answers from the stored `ClaimResponse`. With `inquireRefresh: true`, Payerbox queries the UM system for a live decision when the stored outcome is still `queued`, persists what it gets back (reduced as described under delivery when validation refuses part of it), and falls through to the stored response on any failure.
 
 The refresh also requires the stored `ClaimResponse` to already carry the UM system's authorization id — a `preAuthRef`, or an identifier typed `authorization ID`. Until the delivery leg has obtained one, no UM query is made and `$inquire` answers from the stored response.
 
@@ -112,9 +120,9 @@ What each answer means to the sender:
 
 | Status | Meaning | Send again? |
 |---|---|---|
-| `200` | The decision was applied, or no request matches it and the notification was kept for review | No |
+| `200` | The decision was applied, in full or without the parts validation refused (a reduced notification is kept for review); or no request matches it and the notification was kept for review | No |
 | `409` | Another write to the same `ClaimResponse` was in progress | Yes |
-| `422` | The body is not a notification, or the store refused the decision's content. The `OperationOutcome` names the element and the reason; a refused notification is kept for review | No, not unchanged |
+| `422` | The body is not a notification, or the store refused the decision itself. The `OperationOutcome` names the element and the reason; a refused notification is kept for review | No, not unchanged |
 | `503` | The decision could not be written for a reason that may pass | Yes |
 | `403` | No UM system accepts notifications from this client | No |
 
@@ -122,6 +130,7 @@ A notification kept for review is a `DocumentReference` whose attachment is the 
 
 - `unmatched-notification`: no request matches the decision;
 - `refused-notification`: the request was found and the store refused the content. Sent again, the same notification replaces its kept copy.
+- `reduced-notification`: the decision was applied without the UM system's notes and disposition, which only this copy still holds.
 
 To list them: `GET /fhir/DocumentReference?_tag=urn:prior-auth:um|refused-notification`. Where the notification named one, the UM system's authorization id is on `identifier` with system `urn:prior-auth:um:pre-auth-ref`.
 
