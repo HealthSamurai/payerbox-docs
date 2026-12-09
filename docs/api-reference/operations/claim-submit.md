@@ -41,7 +41,7 @@ Under PAS 2.1.0 the update reuses the prior authorization's original `ClaimRespo
 
 An update is rejected once the prior authorization is denied, meaning every `ClaimResponse.item` carries a `reviewAction` extension with review action code `A3` (Not Certified) from `https://codesystem.x12.org/005010/306`. Items only partly `A3` do not block an update. Payerbox reads that extension both from `item.adjudication`, where the PAS IG places it, and from `item` itself, so a decision written back in either shape blocks the update.
 
-The rejection is a business answer, not a failed request: `$submit` returns `200` with a response bundle whose `ClaimResponse` has `outcome` `error` and names the reason in `ClaimResponse.error`, as the PAS IG prescribes for an update the payer does not accept. The reason is X12 reject reason code `33` (Input Errors) from `https://codesystem.x12.org/005010/901`, with follow-up action `N` (Resubmission Not Allowed) from `https://codesystem.x12.org/005010/889`, and `processNote` says it in words. A client tells a rejected update from an accepted one by `ClaimResponse.outcome`, not by the HTTP status.
+The rejection is a business answer, not a failed request: `$submit` returns `200` with a response bundle whose `ClaimResponse` has `outcome` `error` and names the reason in `ClaimResponse.error`, as the PAS IG prescribes for an update the payer does not accept. The reason is X12 reject reason code `33` (Input Errors) from `https://codesystem.x12.org/005010/901`, with follow-up action `N` (Resubmission Not Allowed) from `https://codesystem.x12.org/005010/889`. `disposition` and `processNote` say it in words. A client tells a rejected update from an accepted one by `ClaimResponse.outcome`, not by the HTTP status.
 
 Nothing is stored for a rejected update: the update `Claim` is not saved, and this `ClaimResponse` exists only in the response, with a `urn:uuid` `fullUrl` and an `id` that cannot be read back. Its `request` names the `Claim` the authorization was opened with. The prior authorization's own `ClaimResponse` keeps its decision, so `Claim/$inquire` and notifications show no trace of the attempt. To proceed, submit a new request instead of an update.
 
@@ -366,6 +366,7 @@ HTTP `200`. The `ClaimResponse` is not stored.
         "request": { "reference": "Claim/claim-1765213116210" },
         "created": "2025-12-18T09:12:44.902311Z",
         "outcome": "error",
+        "disposition": "Cannot update a prior authorization that has been denied. Submit a new request instead.",
         "processNote": [
           { "number": 1, "text": "Cannot update a prior authorization that has been denied. Submit a new request instead." }
         ],
