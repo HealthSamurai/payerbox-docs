@@ -60,16 +60,81 @@ How a failed attempt is classified:
 | Failure | Action |
 |---|---|
 | `4xx` from the UM system | No retry — `ClaimResponse.error[]` is set, `Task` fails |
-| `5xx`, or failure before the request left the process | Retry with backoff until attempts are exhausted |
+| `401` with OAuth2 authentication | The cached token is dropped and the request is sent once more with a fresh one |
+| `401` after that, or `403` | No retry. Recorded as not delivered rather than as a refusal: the UM system did not look at the request, and Payerbox's credentials or access have to be put right |
+| `408` or `429` | Retry with backoff, like a `5xx` |
+| `5xx`, or failure before the request left the process | Retry with backoff until attempts are exhausted; then `ClaimResponse.error[]` is set and the `Task` fails |
 | Timeout after the request was sent | Initial submission goes `on-hold` for reconciliation; an update is retried, because the UM system deduplicates it |
 
 Update and cancel deliveries wait until the prior authorization's own delivery has settled, and carry the authorization id obtained from it.
 
+### What the provider sees when delivery fails
+
+A failed delivery is recorded as one entry in `ClaimResponse.error`. Its `code` carries an X12 reject reason first, as the PAS `ClaimResponse` profile requires, then a code of Payerbox's own (system `urn:prior-auth:um:error`) that tells a refusal from a request nobody reviewed. `code.text` holds the reason in words. Codings carry no `display`.
+
+What the UM system itself said is quoted and attributed to it by the config's `title`, or by the resource id when there is no title, for example `Acme UM answered HTTP 400: "member id is not known"`. Those words are passed on as they came, on one line; everything outside the quotes is Payerbox's. The whole text stays within 500 characters: longer words are cut inside the quotes and end with `…`.
+
+| Case | X12 901 | Payerbox code | `code.text` |
+|---|---|---|---|
+| The UM system refused the request (`4xx`) | `33`, on loop `2000E` | `um-rejected` | `<UM system> answered HTTP <status>`, followed by the UM system's own message in quotes when it sent one |
+| The UM system does not take the operation (see below) | `41`, with follow-up action `N` | `um-rejected` | The refusal, naming the UM system |
+| The request was not delivered: attempts exhausted, access refused (`401`, `403`), or the request it follows did not go through | `80` | `um-delivery` | `delivery failed after retries: …`, `<UM system> answered HTTP 401`, or the reason the follow-up could not be sent |
+| The UM system answered, and the answer could not be stored even in a reduced form (see below) | `80` | `um-delivery` | `The reviewer answered, but its answer could not be recorded`. Not retried; the UM Task keeps the answer and the store's reason |
+
+The follow-up action (X12 889, extension `errorFollowupAction`) is written only where it is certain. A request that was not delivered is not delivered again when the same `Claim` is submitted a second time; that submission is answered from what is stored, like any [duplicate](../api-reference/operations/claim-submit.md#duplicate-submissions).
+
+When a decision arrives after an error was written to the `ClaimResponse`, whichever way it arrives (the answer to a delivery, a notification, a status refresh), the decision is written and the earlier error is removed, in the stored resource and in the response of the `Claim/$inquire` that fetched it. An answer that carries errors of its own keeps them. A notification or a status refresh that is still `queued` decides nothing and leaves an earlier error where it is.
+
+With the `pas-passthrough` connector the UM system's `disposition` and `processNote` travel with its answer: they are written to the `ClaimResponse` as sent, and a later answer that carries none removes the earlier ones. A note is passed on without a `type` or `number` FHIR would not accept and without elements a note does not have, and is left out when it has no text; a line's `noteNumber` that points at a note left out is removed.
+
+The `ClaimResponse` is stored as a whole, so one element of the answer that FHIR validation refuses would cost the decision that came with it. When that happens Payerbox stores less of the answer, in this order:
+
+1. without the display texts validation called wrong, the codes kept. A review action sent as `Not certified` where the code system says `Not Certified` is stored with its code and no display;
+2. without `disposition`, the notes and the lines' `noteNumber`. The note `The reviewer sent notes with this decision that could not be recorded here.` takes the notes' place.
+
+The decision itself (`outcome`, `preAuthRef`, the lines) is never reduced. If it is refused as well, nothing is stored and the provider is told so, as in the table above.
+
+Two things are removed from an answer before it is stored at all, because the store cannot hold them: a NUL character in a string, and an empty array or object, at any depth.
+
+A follow-up that cannot be sent because the request it follows failed does not replace that request's error: the `ClaimResponse` keeps saying why the authorization itself did not go through.
+
+### Follow-ups the UM system does not take
+
+`steps.pas.accepts` in the [`UMTenantConfig`](../api-reference/configuration-resources/um-tenant-config.md#how-each-step-is-worked) lists the follow-up operations a UM system takes. An update or a cancel outside the list is refused by `Claim/$submit` with `422` and an `OperationOutcome` (`business-rule`), and nothing is stored:
+
+```
+The reviewer of this authorization (Acme UM) does not take cancellations through this interface.
+```
+
+A line withdrawn with the `infoCancelled` modifier extension counts as a cancellation, like one marked with certificationType `3`. A follow-up accepted before its UM system was known is checked at delivery instead; a refusal is then recorded on the `ClaimResponse` as in the table above.
+
 ## Status refresh on `$inquire`
 
-By default `Claim/$inquire` answers from the stored `ClaimResponse`. With `inquireRefresh: true`, Payerbox queries the UM system for a live decision when the stored outcome is still `queued`, persists anything it gets back, and falls through to the stored response on any failure.
+By default `Claim/$inquire` answers from the stored `ClaimResponse`. With `inquireRefresh: true`, Payerbox queries the UM system for a live decision when the stored outcome is still `queued`, persists what it gets back (reduced as described under delivery when validation refuses part of it), and falls through to the stored response on any failure.
 
 The refresh also requires the stored `ClaimResponse` to already carry the UM system's authorization id — a `preAuthRef`, or an identifier typed `authorization ID`. Until the delivery leg has obtained one, no UM query is made and `$inquire` answers from the stored response.
+
+## Decision notifications from the UM system
+
+A UM system with `notification.clientId` posts its decisions to `POST /webhooks/pas-status`, authenticated as that Aidbox Client. The body is a notification `Bundle`: the subscription status `Parameters`, then the PAS response `Bundle` with the `ClaimResponse`. Payerbox finds the request by the `ClaimResponse` identifiers, then by its `request` reference, and writes the decision onto the `ClaimResponse` the provider reads.
+
+What each answer means to the sender:
+
+| Status | Meaning | Send again? |
+|---|---|---|
+| `200` | The decision was applied, in full or without the parts validation refused (one applied without the notes and disposition is kept for review); or no request matches it and the notification was kept for review | No |
+| `409` | Another write to the same `ClaimResponse` was in progress | Yes |
+| `422` | The body is not a notification, or the store refused the decision itself. The `OperationOutcome` names the element and the reason; a refused notification is kept for review | No, not unchanged |
+| `503` | The decision could not be written for a reason that may pass, or a notification that had to be kept for review could not be kept | Yes |
+| `403` | No UM system accepts notifications from this client | No |
+
+A notification kept for review is a `DocumentReference` whose attachment is the `Bundle` exactly as it was sent, tagged in system `urn:prior-auth:um`:
+
+- `unmatched-notification`: no request matches the decision;
+- `refused-notification`: the request was found and the store refused the content. Sent again, the same notification replaces its kept copy.
+- `reduced-notification`: the decision was applied without the UM system's notes and disposition, which only this copy still holds. Its description says why. Sent again, the same notification replaces its kept copy.
+
+To list them: `GET /fhir/DocumentReference?_tag=urn:prior-auth:um|refused-notification`. Where the notification named one, the UM system's authorization id is on `identifier` with system `urn:prior-auth:um:pre-auth-ref`.
 
 ## CRD and DTR for delegated services
 
@@ -101,7 +166,7 @@ An `invalid` tenant is excluded from routing — its Claims are stored and retur
 
 ## Current limitations
 
-- `guidingcare` is [scheduled for deprecation](#choosing-a-connector) and does not forward cancel requests; such a Task is parked for manual handling.
+- `guidingcare` is [scheduled for deprecation](#choosing-a-connector) and does not take cancel requests: a cancel is [refused at `Claim/$submit`](#follow-ups-the-um-system-does-not-take).
 - `pas-passthrough` has no correlation search, so an ambiguous initial submission goes to manual review instead of being reconciled automatically.
 - The worker runs as a single instance per deployment.
 

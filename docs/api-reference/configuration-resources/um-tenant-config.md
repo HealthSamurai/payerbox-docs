@@ -127,6 +127,8 @@ Each header entry needs exactly one of `value` or `valueEnv`.
 
 Secrets are always referenced by environment-variable name. There is no element that stores a secret value.
 
+An OAuth2 token is cached until it expires. When the UM system answers `401`, the cached token is dropped and the request is sent once more with a fresh one; a second `401` is taken as the UM system's answer.
+
 ## Where each leg lives
 
 `endpoint` is the channel to the UM system — its own base URL, and the auth, headers, timeouts and delivery policy every leg borrows. `pas`, `dtr` and `crd` say only where each leg lives, so a UM system that serves PAS at its root needs none of them.
@@ -169,6 +171,33 @@ How each leg behaves follows from which of its fields are set:
 A CRD hook carrying orders for several reviewers is split: each reviewer receives only its own orders, and the plan's Decision Service the rest. An order whose own codings name two reviewers cannot be split and stops the hook.
 
 DTR has one entry for every questionnaire, `/fhir/dtr/Questionnaire/...`: the reviewer follows from the canonical the request names (`dtr.canonicalPrefixes`) and then from its order codes. `/fhir/um/{id}/Questionnaire/...` names the reviewer explicitly.
+
+## How each step is worked
+
+By default the way Payerbox works with a UM system on each step follows from the elements above: a `crd.baseUrl` means hooks are forwarded, a `notification.clientId` means the UM system posts its decisions. `steps` names a mode outright, and a named mode wins. Use it to keep an address in the record while the step is switched off, or to say what the UM system does not take.
+
+<table>
+<colgroup>
+<col style="width: 26%"><col style="width: 8%"><col style="width: 12%"><col style="width: 54%">
+</colgroup>
+<thead>
+<tr><th>Element</th><th>Card.</th><th>Type</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>title</code></td><td>0..1</td><td>string</td><td>The UM system's name as providers should read it. Names the UM system in the error text of a failed delivery and of a refused follow-up; the resource id is used when absent or blank</td></tr>
+<tr><td><code>steps.crd.mode</code></td><td>0..1</td><td>code</td><td><code>proxy</code> (hooks are forwarded to <code>crd.baseUrl</code>), <code>static</code> (every order is answered "authorization needed" with <code>crd.questionnaire</code>) or <code>none</code> (the plan's own decision service answers). Default: <code>proxy</code> when <code>crd.baseUrl</code> is set, else <code>static</code> when <code>crd.questionnaire</code> is set, else <code>none</code></td></tr>
+<tr><td><code>steps.dtr.mode</code></td><td>0..1</td><td>code</td><td><code>proxy</code> (DTR requests are forwarded to <code>dtr.baseUrl</code>) or <code>payer</code> (the plan's own Aidbox answers). Default: <code>proxy</code> when <code>dtr.baseUrl</code> is set, else <code>payer</code></td></tr>
+<tr><td><code>steps.pas.decision</code></td><td>0..1</td><td>code</td><td><code>subscription</code> (the UM system posts its decisions) or <code>inquire</code> (Payerbox asks for them). Default: <code>subscription</code> when <code>notification.clientId</code> is set, else <code>inquire</code></td></tr>
+<tr><td><code>steps.pas.pollSeconds</code></td><td>0..1</td><td>positiveInt</td><td>Reserved for a periodic status poll. Not used yet</td></tr>
+<tr><td><code>steps.pas.accepts</code></td><td>0..*</td><td>code</td><td>The follow-up operations the UM system takes: <code>update</code>, <code>cancel</code>, <code>attachment</code>. A UM system that takes none says <code>none</code>, which stands alone. Default: what the connector can carry (<code>guidingcare</code>: <code>update</code>, <code>attachment</code>; <code>pas-passthrough</code>: all three)</td></tr>
+</tbody>
+</table>
+
+A follow-up outside `accepts` is refused: see [Follow-ups the UM system does not take](../../prior-auth/um-integration.md#follow-ups-the-um-system-does-not-take).
+
+{% hint style="info" %}
+`steps` is not known to earlier releases. Before rolling back to one, remove the block from the records: an older release ignores the named modes and cannot store an edit of a record that still carries `steps`.
+{% endhint %}
 
 ## Transform
 
@@ -318,7 +347,7 @@ This UM system is reached by the service codes that name `payer-1-um` in the pla
 
 ## Readiness
 
-Each config compiles to `ready` or `invalid`. An `invalid` config is excluded from routing: its payer's submissions are stored and returned as `queued`, but never delivered. Check `GET /health`:
+Each config compiles to `ready` or `invalid`. An `invalid` config is excluded from routing on every step, CRD and DTR included: its payer's submissions are stored and returned as `queued`, but never delivered. Check `GET /health`:
 
 ```json
 {
@@ -348,6 +377,9 @@ Each config compiles to `ready` or `invalid`. An `invalid` config is excluded fr
 <tr><td>Environment variable named by <code>clientSecretEnv</code>, <code>valueEnv</code> or a header <code>valueEnv</code> not set</td><td>Gap — invalid</td></tr>
 <tr><td><code>oauth2-client-credentials</code> with neither <code>clientId</code> nor <code>clientIdEnv</code></td><td>Gap — invalid</td></tr>
 <tr><td>Referenced <code>ConceptMap</code> missing or not compilable</td><td>Gap — invalid</td></tr>
+<tr><td>A <code>steps</code> mode outside its list; <code>proxy</code> without the leg's <code>baseUrl</code>; <code>static</code> without <code>crd.questionnaire</code></td><td>Gap — invalid</td></tr>
+<tr><td><code>steps.pas.decision</code> <code>subscription</code> without <code>notification.clientId</code></td><td>Gap — invalid: nothing could deliver the decision</td></tr>
+<tr><td><code>steps.pas.accepts</code> naming an operation the connector cannot carry, or <code>none</code> beside another value</td><td>Gap — invalid</td></tr>
 <tr><td><code>services</code> present without <code>services.code</code></td><td>Warning — config stays ready, but nothing is routed to it by service code</td></tr>
 <tr><td><code>services.conceptMap</code> not readable</td><td>Warning — config stays ready; routing by code starts working once the map is there</td></tr>
 <tr><td><code>defaults.authRequester</code> absent</td><td>Warning — config stays ready; delivery fails unless the request supplies the value</td></tr>
