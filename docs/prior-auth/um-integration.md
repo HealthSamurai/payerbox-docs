@@ -104,6 +104,27 @@ By default `Claim/$inquire` answers from the stored `ClaimResponse`. With `inqui
 
 The refresh also requires the stored `ClaimResponse` to already carry the UM system's authorization id — a `preAuthRef`, or an identifier typed `authorization ID`. Until the delivery leg has obtained one, no UM query is made and `$inquire` answers from the stored response.
 
+## Decision notifications from the UM system
+
+A UM system with `notification.clientId` posts its decisions to `POST /webhooks/pas-status`, authenticated as that Aidbox Client. The body is a notification `Bundle`: the subscription status `Parameters`, then the PAS response `Bundle` with the `ClaimResponse`. Payerbox finds the request by the `ClaimResponse` identifiers, then by its `request` reference, and writes the decision onto the `ClaimResponse` the provider reads.
+
+What each answer means to the sender:
+
+| Status | Meaning | Send again? |
+|---|---|---|
+| `200` | The decision was applied, or no request matches it and the notification was kept for review | No |
+| `409` | Another write to the same `ClaimResponse` was in progress | Yes |
+| `422` | The body is not a notification, or the store refused the decision's content. The `OperationOutcome` names the element and the reason; a refused notification is kept for review | No, not unchanged |
+| `503` | The decision could not be written for a reason that may pass | Yes |
+| `403` | No UM system accepts notifications from this client | No |
+
+A notification kept for review is a `DocumentReference` whose attachment is the `Bundle` exactly as it was sent, tagged in system `urn:prior-auth:um`:
+
+- `unmatched-notification`: no request matches the decision;
+- `refused-notification`: the request was found and the store refused the content. Sent again, the same notification replaces its kept copy.
+
+To list them: `GET /fhir/DocumentReference?_tag=urn:prior-auth:um|refused-notification`. Where the notification named one, the UM system's authorization id is on `identifier` with system `urn:prior-auth:um:pre-auth-ref`.
+
 ## CRD and DTR for delegated services
 
 Both legs are plain FHIR relays over the same channel as PAS — the same `endpoint.auth`, headers and timeouts — and both fall back to the plan when the UM system has no endpoint of its own.
