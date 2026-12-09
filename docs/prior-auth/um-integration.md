@@ -84,7 +84,7 @@ The follow-up action (X12 889, extension `errorFollowupAction`) is written only 
 
 When a decision for a request arrives after a follow-up to it has already failed, the decision is written and the follow-up's error is removed from the `ClaimResponse`.
 
-With the `pas-passthrough` connector the UM system's `disposition` and `processNote` travel with its answer: they are written to the `ClaimResponse` as sent, and a later answer that carries none removes the earlier ones. A note that FHIR would not accept is passed on without the offending element, or left out when it has no text.
+With the `pas-passthrough` connector the UM system's `disposition` and `processNote` travel with its answer: they are written to the `ClaimResponse` as sent, and a later answer that carries none removes the earlier ones. A note is passed on without a `type` or `number` FHIR would not accept and without elements a note does not have, and is left out when it has no text; a line's `noteNumber` that points at a note left out is removed.
 
 A follow-up that cannot be sent because the request it follows failed does not replace that request's error: the `ClaimResponse` keeps saying why the authorization itself did not go through.
 
