@@ -531,6 +531,8 @@ Payerbox supports both SMART v1 and v2 scope syntax (capabilities `permission-v1
 | `system/` | System-level (Backend Services / Client Credentials). No per-member filter; access is governed by access policies, attribution, and consent. |
 | `user/` | User-scoped — used when a logged-in clinician launches an app. |
 
+With the [SMART patient compartment](../run-payerbox/deploy.md#smart-patient-compartment) configured, a `patient/` token cannot read `Account`, `AuditEvent`, `Group`, `List` or `Person`: they list other members or the access log. A token granted one of these types (for example `patient/Group.rs`) gets `404` on a read and an empty search result; `*` scopes do not cover them. `Organization`, `Practitioner` and `PractitionerRole` stay readable outside the compartment.
+
 Permissions:
 
 - **v1** — `read`, `write`, `*` (e.g. `patient/*.read`, `system/Claim.write`).
