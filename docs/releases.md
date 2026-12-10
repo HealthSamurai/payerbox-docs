@@ -8,70 +8,55 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 
 ## November 2026 (`2611`)
 
-- Published the [Prior Auth Integration Guide](prior-auth/integration-guide.md) for EHR and prior authorization systems connecting to CRD, DTR, and PAS.
+- The [Prior Auth Integration Guide](prior-auth/integration-guide.md) shows how to connect an electronic health record or prior authorization system to Payerbox. It includes onboarding steps and example requests and responses.
 
 ### Interop APIs [`2611`](https://hub.docker.com/r/healthsamurai/interop)
 
 **Payer-to-Payer client**
 
-- Payerbox can now act as the requesting plan. The P2P client retrieves a member's history from previous and concurrent plans with `$bulk-member-match` and `$davinci-data-export`, keeps the received files in your storage, and imports the data into your FHIR server. It requires additional configuration: [contact us](https://www.health-samurai.io/docs/aidbox/overview/contact-us#where-can-i-ask-questions-or-get-help) to enable it. See [Payerbox as the requesting plan](interop-apis/payer-to-payer.md#payerbox-as-the-requesting-plan-client).
-- The P2P exchange page shows progress, matching results, and errors. **Retry** repeats failed processing, and **Request again** starts a new retrieval of the member's history. See [Exchange monitoring and follow-up](interop-apis/payer-to-payer.md#exchange-monitoring-and-follow-up).
+- Payerbox can now act as the requesting plan. It retrieves member history from previous and concurrent plans, saves the files in your storage, and imports the data into your FHIR server. [Contact Health Samurai](https://www.health-samurai.io/docs/aidbox/overview/contact-us#where-can-i-ask-questions-or-get-help) to enable the [Payer-to-Payer client](interop-apis/payer-to-payer.md#payerbox-as-the-requesting-plan-client).
 
 **Provider Access**
 
-- [`$provider-member-match`](api-reference/operations/provider-member-match.md) validates requests against the [`$provider-member-match` profiles](api-reference/implementation-guides.md#provider-member-match-profiles) and rejects a non-conforming request with `422` (see the [kick-off example](api-reference/operations/provider-member-match.md#kick-off)).
-- `MatchedMembers` is always returned, even when no member matched. See the [output example](api-reference/operations/provider-member-match.md#output-download).
-- A member goes to `NonMatchedMembers` when its treatment attestation `Consent` is not an active permit in force now, or does not name both the member and the caller's organization. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
+- When no members match, `$provider-member-match` returns a `MatchedMembers` Group with `quantity` set to `0`. See the [output example](api-reference/operations/provider-member-match.md#output-download).
+- After the request passes validation, Payerbox places a member in `NonMatchedMembers` if the treatment attestation is inactive, falls outside its validity period, or fails to identify both the member and the caller's organization. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
 
 **Payer-to-Payer and Provider Access**
 
-- [`$bulk-member-match`](api-reference/operations/bulk-member-match.md#matching-behavior) links the persisted `Consent` to local `Organization` resources by identifier, so a `Consent` naming payers by NPI only no longer leaves `payertopayer` exports empty.
-- A member matches only on demographics plus the member ID on their Coverage; demographics alone no longer match. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
-- B2B clients no longer need an `AccessPolicy` of their own, and the Interop APIs no longer grant them the native `Group/{id}/$export`. Delete any `AccessPolicy` you created for them: it still grants the native export and bypasses the export filters. See [Access for B2B clients](api-reference/authentication.md#access-for-b2b-clients).
-- A B2B client reads and exports only the Groups of its own organization; other Groups return `403`. See [Auth](api-reference/operations/davinci-data-export.md#auth) and the [kick-off example](api-reference/operations/davinci-data-export.md#kick-off).
-- [`$davinci-data-export`](api-reference/operations/davinci-data-export.md) without `_type` exports only the US Core types and `ExplanationOfBenefit` that the token's scope allows; a `_type` naming any other type is rejected with `400`. See [Provider Access and Payer-to-Payer scopes](api-reference/authentication.md#provider-access-and-payer-to-payer-scopes).
-- [Export tracking](api-reference/operations/davinci-data-export.md#export-tracking) is written when the export completes, not at kick-off.
-- Consent periods given as a year or a year and month (`2026`, `2026-06`) are now supported.
-- Behind a proxy that sets `X-Original-URI`, status and manifest URLs follow the URL the client called.
-- Member matching and export tracking no longer misread results longer than one page when the Interop APIs cannot reach `BOX_WEB_BASE_URL`.
-- Cancelling a member match task as it completes no longer loses the cancellation.
+- For `$bulk-member-match` and `$provider-member-match`, submit the member's demographics and either the member ID on the Coverage or `Coverage.subscriberId`. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
+- Payerbox now updates the `Group` only after a successful export. For each member included in the export, it records the transmission timestamp and the resource types selected for export. See [Export tracking](api-reference/operations/davinci-data-export.md#export-tracking).
+- The Interop APIs now support the [`X-Original-URI` request header](run-payerbox/deploy.md#routing-and-tls).
 
 ### Prior Auth (ePA) APIs [`2611`](https://hub.docker.com/r/healthsamurai/prior-auth)
 
 **PAS**
 
 - [`Claim/$submit`](api-reference/operations/claim-submit.md) rejects with `422` a request Bundle that carries a `ClaimResponse` or a `Task` reserved for Payerbox.
-- Under PAS 2.1.0, an update can itself be updated or cancelled, and a resent update or cancel returns the existing `ClaimResponse`. See [Update flow](api-reference/operations/claim-submit.md#update-flow) and the [update example](api-reference/operations/claim-submit.md#update).
-- [`Claim/$inquire`](api-reference/operations/claim-inquire.md) finds the request by `Claim.identifier` as well as by `Claim.id`.
-- [`$submit-attachment`](api-reference/operations/submit-attachment.md) with the `TrackingId` of an updated request applies to the authorization's `ClaimResponse`. See the [example](api-reference/operations/submit-attachment.md#example).
+- With PAS 2.1.0, you can update or cancel an authorization that you have already updated. If you resend an update or cancellation, `Claim/$submit` returns the existing `ClaimResponse`. See [Update flow](api-reference/operations/claim-submit.md#update-flow) and the [update example](api-reference/operations/claim-submit.md#update).
+- You can now call [`Claim/$inquire`](api-reference/operations/claim-inquire.md) with the `system` and `value` of the first `Claim.identifier`, even if you do not have the `Claim.id`.
 
 **UM integration**
 
 - Under PAS 2.1.0, UM decisions on updates and cancels now reach the authorization's `ClaimResponse`.
 - Updates and cancels go to the UM system that holds the authorization; `Claim/$submit` rejects them with `422` if the authorization was never delivered. See [Delivery lifecycle](prior-auth/um-integration.md#delivery-lifecycle).
 - `Claim/$submit` rejects with `422` an update or cancel of an authorization delegated through `pas-passthrough` when its `Claim.identifier` lacks `system` or `value`. See [Choosing a connector](prior-auth/um-integration.md#choosing-a-connector).
-- A request saved by `Claim/$submit` but not queued for delivery is now picked up by the delivery worker.
+- If `Claim/$submit` saves a request but delivery does not start, Payerbox picks it up for delivery automatically. See [Delivery lifecycle](prior-auth/um-integration.md#delivery-lifecycle).
 
 ### FHIR App Portal [`2611`](https://hub.docker.com/r/healthsamurai/fhir-app-portal)
 
 **Admin Portal**
 
-- Single-organization deployments open on a home page with **Needs your attention**, **Find a member**, and **Recent changes**.
-- The single-organization menu no longer has **Organization**; its tabs moved to **Settings**, **Members**, **Data sharing**, and **Audit logs**.
-- **Settings → Portal Settings → API Documentation URL** replaces the built-in API documentation with your own link.
-- App review shows an error when **Approve** or **Decline** fails. See [Approve or Decline](fhir-app-portal/admin-portal.md#approve-or-decline).
+- The Admin Portal home page now shows **Needs your attention**, **Find a member**, and **Recent changes**.
+- The **Organization** tabs moved to **Settings**, **Members**, **Data sharing**, and **Audit logs**. The **Organization** menu item was removed.
+- The portal shows its built-in API documentation by default. To use your own documentation, set **Settings → Portal Settings → API Documentation URL**.
 
 **Member consent**
 
-- In single-organization deployments, consent settings moved to **Data sharing → Consent** and **Data sharing → Payer-to-Payer plans**. See [Consent Settings](fhir-app-portal/consent-settings.md).
-
-**Developer Portal**
-
-- **Submit for Review** asks for confirmation, and the SMART app page shows the **Authorize URL** and **Token URL**. See [SMART App](fhir-app-portal/smart-app.md).
+- Consent settings moved to **Data sharing → Consent** and **Data sharing → Payer-to-Payer plans**. See [Consent Settings](fhir-app-portal/consent-settings.md).
 
 **SMART on FHIR access**
 
-- Apps with `patient/` scopes can no longer read `Account`, `AuditEvent`, `Group`, `List`, or `Person`. Requires Aidbox `2611`, the updated init bundles, and `BOX_SECURITY_SMART_PATIENT_COMPARTMENT=http://smartbox.hs/CompartmentDefinition/smart-patient` on the admin and developer Aidbox. See [Scopes](api-reference/authentication.md#scopes).
+- The SMART patient compartment is off by default. To enable it, first upgrade both the admin and developer Aidbox instances to `2611` or later and load the updated init bundles on both. Then set `BOX_SECURITY_SMART_PATIENT_COMPARTMENT` on both instances as described in [SMART patient compartment](run-payerbox/deploy.md#smart-patient-compartment).
 
 ## October 2026 (`2610`)
 
