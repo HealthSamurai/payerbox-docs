@@ -49,7 +49,7 @@ The request body must be a FHIR `Parameters` resource. Unsupported parameter nam
 <tr><td>IN</td><td><code>exportType</code></td><td>canonical (<code>valueCanonical</code>)</td><td>0..1</td><td>Selects the PDex scenario (consent rule + data scope). Supported values: <code>hl7.fhir.us.davinci-pdex#provider-download</code> and <code>hl7.fhir.us.davinci-pdex#payertopayer</code>. See <a href="#exporttype-values"><code>exportType</code> values</a>.</td></tr>
 <tr><td>IN</td><td><code>_since</code></td><td>instant (<code>valueInstant</code>)</td><td>0..1</td><td>Only resources updated since this time. Must not be after <code>_until</code>.</td></tr>
 <tr><td>IN</td><td><code>_until</code></td><td>instant (<code>valueInstant</code>)</td><td>0..1</td><td>Only resources updated up to this time. Must not be before <code>_since</code>.</td></tr>
-<tr><td>IN</td><td><code>_type</code></td><td>string (<code>valueString</code>)</td><td>0..1</td><td>Comma-separated FHIR resource types to include (e.g. <code>Patient,Coverage,ExplanationOfBenefit</code>).</td></tr>
+<tr><td>IN</td><td><code>_type</code></td><td>string (<code>valueString</code>)</td><td>0..1</td><td>Comma-separated FHIR resource types to include (e.g. <code>Patient,Coverage,ExplanationOfBenefit</code>). Only US Core 6.1.0 types and <code>ExplanationOfBenefit</code> are allowed. Without it, the export includes those of these types that the token's scope can read.</td></tr>
 <tr><td>IN</td><td><code>_typeFilter</code></td><td>string (<code>valueString</code>)</td><td>0..*</td><td>Per-type FHIR search expression (e.g. <code>Observation?category=laboratory</code>). A caller clause naming <code>ExplanationOfBenefit</code> is rejected with <code>400</code>: it would OR-merge with the interop app's injected pharmacy/service-date EOB filter and re-admit excluded data.</td></tr>
 <tr><td>IN</td><td><code>_outputFormat</code></td><td>string (<code>valueString</code>)</td><td>0..1</td><td>Output format. <code>application/fhir+ndjson</code> is the default and only value supported in PDex 2.1.0.</td></tr>
 <tr><td>IN</td><td><code>patient</code></td><td>reference (<code>valueReference</code>)</td><td>0..*</td><td>Narrow the export to specific Patients.</td></tr>
@@ -339,8 +339,10 @@ HTTP/1.1 202 Accepted
 | 400 | Kick-off (interop) | `_outputFormat` not `application/fhir+ndjson` |
 | 400 | Kick-off (interop) | Caller `_typeFilter` naming `ExplanationOfBenefit` |
 | 400 | Kick-off (interop) | `_since` after `_until` |
+| 400 | Kick-off (interop) | `_type` names a type outside US Core 6.1.0 and `ExplanationOfBenefit` ("_type includes resource types outside the Da Vinci data export: …"), or names no type at all ("_type must name at least one resource type") |
 | 401 | Kick-off (interop) | `payertopayer` export whose access token carries no UDAP HL7 B2B `organization_id` claim; the opt-in gate fails closed |
 | 403 | Kick-off (interop) | Any `exportType`: the Group's identifiers do not include the caller's UDAP HL7 B2B `organization_id`, or the caller has no such claim and is not in `INTEROP_ADMIN_CLIENT_IDS` |
+| 403 | Kick-off (interop) | No `_type`, and the token's scope reads none of the exportable types ("The token scope grants read access to no exportable resource types"). Without `_type` the export carries the exportable types the scope reads |
 | 422 | Kick-off (interop) | `exportType` is a recognized Da Vinci canonical this server does not yet translate |
 | 422 | Kick-off (interop) | Group `meta.profile` incompatible with `exportType` |
 | 422 | Kick-off (interop) | Group is inactive |
