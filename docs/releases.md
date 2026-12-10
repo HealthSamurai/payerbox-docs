@@ -6,6 +6,58 @@ description: "Notable changes across Payerbox: the Interop APIs, the Prior Auth 
 
 This page tracks notable changes across Payerbox: the Interop APIs, the Prior Auth (ePA) APIs, and the FHIR App Portal. Releases are listed newest first. The apps run on an Aidbox FHIR server; each component heading links to its image on Docker Hub.
 
+## November 2026 (`2611`)
+
+- The [Prior Auth Integration Guide](prior-auth/integration-guide.md) shows how to connect an electronic health record or prior authorization system to Payerbox. It includes onboarding steps and example requests and responses.
+
+### Interop APIs [`2611`](https://hub.docker.com/r/healthsamurai/interop)
+
+**Payer-to-Payer client**
+
+- Payerbox can now act as the requesting plan. It retrieves member history from previous and concurrent plans, saves the files in your storage, and imports the data into your FHIR server. [Contact Health Samurai](https://www.health-samurai.io/docs/aidbox/overview/contact-us#where-can-i-ask-questions-or-get-help) to enable the [Payer-to-Payer client](interop-apis/payer-to-payer.md#payerbox-as-the-requesting-plan-client).
+
+**Provider Access**
+
+- When no members match, `$provider-member-match` returns a `MatchedMembers` Group with `quantity` set to `0`. See the [output example](api-reference/operations/provider-member-match.md#output-download).
+- After the request passes validation, Payerbox places a member in `NonMatchedMembers` if the treatment attestation is inactive, falls outside its validity period, or fails to identify both the member and the caller's organization. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
+
+**Payer-to-Payer and Provider Access**
+
+- For `$bulk-member-match` and `$provider-member-match`, submit the member's demographics and either the member ID on the Coverage or `Coverage.subscriberId`. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
+- Payerbox now updates the `Group` only after a successful export. For each member included in the export, it records the transmission timestamp and the resource types selected for export. See [Export tracking](api-reference/operations/davinci-data-export.md#export-tracking).
+- The Interop APIs now support the [`X-Original-URI` request header](run-payerbox/deploy.md#routing-and-tls).
+
+### Prior Auth (ePA) APIs [`2611`](https://hub.docker.com/r/healthsamurai/prior-auth)
+
+**PAS**
+
+- [`Claim/$submit`](api-reference/operations/claim-submit.md) rejects with `422` a request Bundle that carries a `ClaimResponse` or a `Task` reserved for Payerbox.
+- With PAS 2.1.0, you can update or cancel an authorization that you have already updated. If you resend an update or cancellation, `Claim/$submit` returns the existing `ClaimResponse`. See [Update flow](api-reference/operations/claim-submit.md#update-flow) and the [update example](api-reference/operations/claim-submit.md#update).
+- You can now call [`Claim/$inquire`](api-reference/operations/claim-inquire.md) with the `system` and `value` of the first `Claim.identifier`, even if you do not have the `Claim.id`.
+
+**UM integration**
+
+- Under PAS 2.1.0, UM decisions on updates and cancels now reach the authorization's `ClaimResponse`.
+- Updates and cancels go to the UM system that holds the authorization; `Claim/$submit` rejects them with `422` if the authorization was never delivered. See [Delivery lifecycle](prior-auth/um-integration.md#delivery-lifecycle).
+- `Claim/$submit` rejects with `422` an update or cancel of an authorization delegated through `pas-passthrough` when its `Claim.identifier` lacks `system` or `value`. See [Choosing a connector](prior-auth/um-integration.md#choosing-a-connector).
+- If `Claim/$submit` saves a request but delivery does not start, Payerbox picks it up for delivery automatically. See [Delivery lifecycle](prior-auth/um-integration.md#delivery-lifecycle).
+
+### FHIR App Portal [`2611`](https://hub.docker.com/r/healthsamurai/fhir-app-portal)
+
+**Admin Portal**
+
+- The Admin Portal home page now shows **Needs your attention**, **Find a member**, and **Recent changes**.
+- The **Organization** tabs moved to **Settings**, **Members**, **Data sharing**, and **Audit logs**. The **Organization** menu item was removed.
+- The portal shows its built-in API documentation by default. To use your own documentation, set **Settings → Portal Settings → API Documentation URL**.
+
+**Member consent**
+
+- Consent settings moved to **Data sharing → Consent** and **Data sharing → Payer-to-Payer plans**. See [Consent Settings](fhir-app-portal/consent-settings.md).
+
+**SMART on FHIR access**
+
+- The SMART patient compartment is off by default. To enable it, first upgrade both the admin and developer Aidbox instances to `2611` or later and load the updated init bundles on both. Then set `BOX_SECURITY_SMART_PATIENT_COMPARTMENT` on both instances as described in [SMART patient compartment](run-payerbox/deploy.md#smart-patient-compartment).
+
 ## October 2026 (`2610`)
 
 ### Interop APIs [`2610`](https://hub.docker.com/r/healthsamurai/interop)

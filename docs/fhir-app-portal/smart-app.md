@@ -21,6 +21,8 @@ A SMART App is an interactive SMART on FHIR client: a user launches it in a brow
 
 You're redirected to the app's draft page to review, edit, or delete it.
 
+On the app's page, you can copy the **Authorize URL** and **Token URL** from **Environment Constants**.
+
 ## Test your app
 
 Before submitting, test the app in the sandbox:
@@ -37,9 +39,9 @@ When the app is ready:
 
 1. Open the app's draft page
 2. Click **Submit for Review**
-3. Status changes to **Under Review**
+3. In the confirmation dialog, click **Submit for Review**
 
-Administrators review it from the [Admin Portal](admin-portal.md) and approve or reject.
+The app's status changes to **Under Review**. Administrators can approve or decline it in the [Admin Portal](admin-portal.md).
 
 ## App status
 
