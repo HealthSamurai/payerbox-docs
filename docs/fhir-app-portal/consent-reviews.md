@@ -52,7 +52,7 @@ After the approval above, the card reads:
 
 ## Audit
 
-Every member save writes a **Member Consent Recorded** audit event, and every decision writes **Member Consent Approved** or **Member Consent Rejected** with the administrator and the internal note. They appear in the Admin Portal's **Audit Logs**.
+Every member save writes a **Member Consent Recorded** audit event, and every decision writes **Member Consent Approved** or **Member Consent Rejected** with the administrator and the internal note. They appear in the Admin Portal's **Audit logs**.
 
 ## Related
 
