@@ -38,6 +38,12 @@ The service holds the payer's coverage rules: medical policy, formulary tiers, n
 
 For a complete local setup example, see [Quickstart: Run locally](../get-started/quickstart-run-locally.md).
 
+## Delegated services
+
+A plan may delegate part of its utilization management to a UM vendor. Orders for a delegated service are cut out of the hook and decided by their reviewer: the hook, narrowed to those orders, is forwarded to the vendor's own CDS service, or — for a vendor with no CDS service — answered as authorization needed with the vendor's questionnaire canonical, so the EHR launches DTR straight at it. Every other order goes to the Decision Service as usual.
+
+Which services are delegated, and to whom, is configuration rather than code: see [UM System Integration](um-integration.md#crd-and-dtr-for-delegated-services). A hook carrying orders for two reviewers is answered for each of them; a single order whose own codings name two reviewers cannot be split and fails the hook.
+
 ## Required headers
 
 Operators can require specific HTTP headers on every inbound hook request via a comma-separated allowlist. When any listed header is missing or blank, Payerbox rejects the request with `400` and an `OperationOutcome` before reaching the Decision Service. Discovery (`GET /cds-services`) is not gated — only hook POSTs.
