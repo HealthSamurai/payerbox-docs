@@ -6,7 +6,7 @@ description: Configuration resource that connects a payer to its utilization man
 
 Custom resource that configures forwarding of Prior Auth submissions to a payer's utilization management (UM) system. Its `StructureDefinition` is registered by Payerbox at startup; instances are managed over the FHIR REST API at `<base>/fhir/UMTenantConfig`.
 
-One instance per payer per UM system. Instances are re-read about once a minute, so changes apply without a restart. Narrative overview: [UM System Integration](../../prior-auth/um-integration.md).
+One instance per payer per UM system. Instances are re-read about once a minute, so a valid change applies without a restart; a change that leaves an instance invalid does not apply (see [Readiness](#readiness)). Narrative overview: [UM System Integration](../../prior-auth/um-integration.md).
 
 {% hint style="info" %}
 The `guidingcare` connector is scheduled for deprecation. See [Choosing a connector](../../prior-auth/um-integration.md#choosing-a-connector).
@@ -347,7 +347,7 @@ This UM system is reached by the service codes that name `payer-1-um` in the pla
 
 ## Readiness
 
-Each config compiles to `ready` or `invalid`. An `invalid` config is excluded from routing on every step, CRD and DTR included: its payer's submissions are stored and returned as `queued`, but never delivered. Check `GET /health`:
+Each config compiles to `ready` or `invalid`. A config that was never valid in the running service is `invalid` and excluded from routing on every step, CRD and DTR included: its payer's submissions are stored and returned as `queued`, but never delivered. A config that was valid and is edited into an invalid one is `stale` instead: the edit does not take effect, the last valid version keeps serving on every step, and `gaps` names what is wrong with the stored one. A restart drops a stale config from routing. Check `GET /health`:
 
 ```json
 {
@@ -359,10 +359,14 @@ Each config compiles to `ready` or `invalid`. An `invalid` config is excluded fr
         "gaps": ["env UM_PAYER2_CLIENT_SECRET not set", "ConceptMap/um-payer2-pos not found"],
         "warnings": []
       }
-    }
+    },
+    "readFailing": false,
+    "degraded": true
   }
 }
 ```
+
+`degraded` is `true` when any config is `stale` or `invalid`, or when the configs cannot be read from Aidbox (`readFailing`; the service then keeps the configs of its last successful read and does not see edits). `ok` stays `true`.
 
 <table>
 <colgroup>
