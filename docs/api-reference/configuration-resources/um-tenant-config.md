@@ -347,7 +347,7 @@ This UM system is reached by the service codes that name `payer-1-um` in the pla
 
 ## Readiness
 
-Each config compiles to `ready` or `invalid`. A config that was never valid in the running service is `invalid` and excluded from routing on every step, CRD and DTR included: its payer's submissions are stored and returned as `queued`, but never delivered. A config that was valid and is edited into an invalid one is `stale` instead: the edit does not take effect, the last valid version keeps serving on every step, and `gaps` names what is wrong with the stored one. A restart drops a stale config from routing. Check `GET /health`:
+Each config is `ready`, `stale` or `invalid`. A config that was never valid in the running service is `invalid` and excluded from routing on every step, CRD and DTR included: its payer's submissions are stored and returned as `queued`, but never delivered. A config that was valid and is edited into an invalid one is `stale` instead: the edit does not take effect, the last valid version keeps serving on every step, and `gaps` names what is wrong with the stored one. A restart drops a stale config from routing. Check `GET /health`:
 
 ```json
 {
@@ -366,7 +366,9 @@ Each config compiles to `ready` or `invalid`. A config that was never valid in t
 }
 ```
 
-`degraded` is `true` when any config is `stale` or `invalid`, or when the configs cannot be read from Aidbox (`readFailing`; the service then keeps the configs of its last successful read and does not see edits). `ok` stays `true`.
+`degraded` is `true` when any config is `stale` or `invalid`, or when the configs cannot be read from Aidbox (`readFailing`; the service then keeps the configs of its last successful read and does not see edits). `ok` stays `true`. The configs are read about once a minute, so `readFailing` can lag an outage by up to a minute either way. A service that starts while the read fails has no earlier read to keep: `tenants` is empty and every request is the payer's own until a read works.
+
+In the table below a gap makes a config `invalid` when it was never valid in the running service, and `stale` when it was.
 
 <table>
 <colgroup>

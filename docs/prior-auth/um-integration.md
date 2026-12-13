@@ -171,7 +171,7 @@ Configs are re-read from Aidbox about once a minute, so a valid edit takes effec
 - `stale`: an edit left the config invalid while the service was running. The edit does not take effect: the last valid version keeps serving, and `gaps` says what is wrong with the stored one. Fix the config, or delete it to stop routing to that UM system. A restart drops a stale config from routing, since a new process has no earlier version.
 - `invalid`: never valid in this process. The config is excluded from routing: its Claims are stored and returned as `queued`, undelivered.
 
-`readFailing` is `true` while the configs cannot be read from Aidbox. The service then keeps the configs of its last successful read, every one still showing its earlier status, and does not see edits until a read works again. `degraded` is `true` when any config is `stale` or `invalid`, or when `readFailing` is. `ok` stays `true` in all of these; point a readiness probe at `degraded` if a broken config should hold a rollout.
+`readFailing` is `true` while the configs cannot be read from Aidbox. The service then keeps the configs of its last successful read, every one still showing its earlier status, and does not see edits until a read works again. A service that starts while the read fails has none to keep: every request is the payer's own until a read works. `degraded` is `true` when any config is `stale` or `invalid`, or when `readFailing` is. `ok` stays `true` in all of these; point a readiness probe at `degraded` if a broken config should hold a rollout.
 
 ## Current limitations
 
