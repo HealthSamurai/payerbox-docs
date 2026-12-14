@@ -81,6 +81,8 @@ What the UM system itself said is quoted and attributed to it by the config's `t
 | The request was not delivered: attempts exhausted, access refused (`401`, `403`), or the request it follows did not go through | `80` | `um-delivery` | `delivery failed after retries: …`, `<UM system> answered HTTP 401`, or the reason the follow-up could not be sent |
 | The UM system answered, and the answer could not be stored even in a reduced form (see below) | `80` | `um-delivery` | `The reviewer answered, but its answer could not be recorded`. Not retried; the UM Task keeps the answer and the store's reason |
 
+A UM system can take a request and still answer the delivery with an error. When the attempts run out and its decision for that same request has already arrived as a notification, no error is written: the decision stands, and the request counts as delivered.
+
 The follow-up action (X12 889, extension `errorFollowupAction`) is written only where it is certain. A request that was not delivered is not delivered again when the same `Claim` is submitted a second time; that submission is answered from what is stored, like any [duplicate](../api-reference/operations/claim-submit.md#duplicate-submissions).
 
 When a decision arrives after an error was written to the `ClaimResponse`, whichever way it arrives (the answer to a delivery, a notification, a status refresh), the decision is written and the earlier error is removed, in the stored resource and in the response of the `Claim/$inquire` that fetched it. An answer that carries errors of its own keeps them. A notification or a status refresh that is still `queued` decides nothing and leaves an earlier error where it is.
@@ -124,14 +126,14 @@ What each answer means to the sender:
 |---|---|---|
 | `200` | The decision was applied, in full or without the parts validation refused (one applied without the notes and disposition is kept for review); or no request matches it and the notification was kept for review | No |
 | `409` | Another write to the same `ClaimResponse` was in progress | Yes |
-| `422` | The body is not a notification, or the store refused the decision itself. The `OperationOutcome` names the element and the reason; a refused notification is kept for review | No, not unchanged |
+| `422` | The body is not a notification; or the store refused the decision itself; or the request it belongs to has no `ClaimResponse` to record the decision on. The `OperationOutcome` names the element and the reason; a refused notification is kept for review | No, not unchanged |
 | `503` | The decision could not be written for a reason that may pass, or a notification that had to be kept for review could not be kept | Yes |
 | `403` | No UM system accepts notifications from this client | No |
 
 A notification kept for review is a `DocumentReference` whose attachment is the `Bundle` exactly as it was sent, tagged in system `urn:prior-auth:um`:
 
 - `unmatched-notification`: no request matches the decision;
-- `refused-notification`: the request was found and the store refused the content. Sent again, the same notification replaces its kept copy.
+- `refused-notification`: the request was found and the decision could not be recorded: the store refused the content, or the request has no `ClaimResponse` to record it on. Its description says which. Sent again, the same notification replaces its kept copy.
 - `reduced-notification`: the decision was applied without the UM system's notes and disposition, which only this copy still holds. Its description says why. Sent again, the same notification replaces its kept copy.
 
 To list them: `GET /fhir/DocumentReference?_tag=urn:prior-auth:um|refused-notification`. Where the notification named one, the UM system's authorization id is on `identifier` with system `urn:prior-auth:um:pre-auth-ref`.
