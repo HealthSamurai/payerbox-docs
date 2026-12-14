@@ -19,7 +19,7 @@ In short, for a deployment with large tables:
 6. Add the indexes of the other sections for the apps you run.
 7. Run `ANALYZE` on each table, then check the plans with `_explain=plan,no-analyze` ([Creating the indexes](#creating-the-indexes)).
 
-On the deployment above, these steps took a full run of the Payerbox conformance tests (333 requests, member exports included) from 2.5 hours with timeouts to 14 minutes with none.
+On the deployment above, these steps took a full run of the Payerbox conformance tests (333 requests, member exports included) from 2.5 hours with timeouts to 7 minutes with none.
 
 ## Before the indexes: the token operator setting
 
@@ -322,9 +322,9 @@ Measured on Aidbox 2610.6, on a box with 96 million Procedures, 29 million Expla
 | Export | Before | After |
 |---|---|---|
 | Provider Access, three types, one to seven members | about 17 minutes | 1 second |
-| Provider Access or Payer-to-Payer, every type, two or three members | about 33 minutes | about 3.5 minutes |
+| Provider Access or Payer-to-Payer, every type, two or three members | about 33 minutes | 13–15 seconds |
 
-The 3.5 minutes that remain are AuditEvent: an export without `_type` includes it, and on that box AuditEvent had no export index yet. Give every large table in your exports its indexes, AuditEvent included if your exports carry it.
+An export without `_type` includes AuditEvent, often the largest table: until AuditEvent had its two export indexes, the same exports took 3.5 minutes. Give every large table in your exports its indexes, AuditEvent included if your exports carry it.
 
 ## What indexes do not fix
 
