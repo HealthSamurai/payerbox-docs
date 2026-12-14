@@ -58,6 +58,12 @@ A `QuestionnaireResponse` is stored as submitted: an inline `valueAttachment.dat
 | IN | resource | Bundle | 1..1 | [PAS Request Bundle](https://hl7.org/fhir/us/davinci-pas/STU2.1/StructureDefinition-profile-pas-request-bundle.html) containing a single focal `Claim` and all referenced resources |
 | OUT | return | Bundle or OperationOutcome | 1..1 | [PAS Response Bundle](https://hl7.org/fhir/us/davinci-pas/STU2.1/StructureDefinition-profile-pas-response-bundle.html) with `ClaimResponse`, or `OperationOutcome` on error |
 
+### What the Bundle may carry
+
+Every entry of the Bundle is stored under its own type and id. Payerbox therefore accepts only the resources a request is made of: the `Claim`, its parties (`Patient`, `RelatedPerson`, `Practitioner`, `PractitionerRole`, `Organization`, `Location`), `Coverage`, the orders and encounters the request is about, and the clinical record that supports it (`Condition`, `Observation`, `Procedure`, `DocumentReference`, `QuestionnaireResponse` and the like). A `Task` of the sender's own is accepted as well.
+
+A Bundle with an entry of any other type is rejected with `422` and an `OperationOutcome` (issue code `not-supported`) that names each such entry by its `expression`, for example `Bundle.entry[5].resource`. Nothing of the Bundle is stored. The same applies to an entry that carries its own `request` or `response`, and to a repeat of an accepted request with such an entry added.
+
 ## Examples
 
 ### Initial submit

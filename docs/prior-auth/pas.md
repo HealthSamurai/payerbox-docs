@@ -102,6 +102,10 @@ FHIR_VALIDATION_LENIENT=true
 
 In lenient mode, findings that do not affect the integrity of the submission — terminology display-name mismatches and referenced-resource profile mismatches — are logged as warnings instead of rejecting the request, and a `422` response body carries only the blocking findings. Structural errors, profile violations, and references to resources missing from the Bundle still reject the submission.
 
+A display-name mismatch is handled by removing the label, not by ignoring the finding: the display texts validation calls wrong are taken out of the request, the codes kept, and the request is validated again and stored without them. So in lenient mode a stored resource can differ from the one sent by a missing `display`; no code is changed.
+
+The flag is about what providers send. A decision coming back from the UM system is treated this way regardless of it, because there is nobody to return it to: see [UM System Integration](um-integration.md).
+
 Lenient mode is intended for sandbox and onboarding environments, where trading partners iterate on their payloads and cosmetic findings should not block end-to-end testing. Keep production deployments strict. Default (unset) — strict. The same flag also controls [CRD hook-context validation](crd.md#validation-strictness).
 
 ## Forwarding to the payer's UM system

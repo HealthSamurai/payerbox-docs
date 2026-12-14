@@ -22,7 +22,7 @@ CRD uses [CDS Hooks 2.0](https://cds-hooks.hl7.org/2.0/) to invoke Payerbox at c
 1. **Receive Hook Request** — EHR sends a CDS Hooks request (e.g., `order-sign`, `order-select`) with context data and prefetch resources.
 2. **Validate request structure** — request body validated against the CDS Hooks schema.
 3. **Validate FHIR resources** — `draftOrders` and `prefetch` resources validated against Aidbox. References missing from the request are fetched recursively from the EHR's `fhirServer` using `fhirAuthorization` and validated together with the rest.
-4. **Persist resources** — the whole validated set, including fetched resources, is stored in Aidbox for audit and later DTR use.
+4. **Persist resources** — the validated set, including fetched resources, is stored in Aidbox for audit and later DTR use. Only the resources of an order's context are stored: the patient and other parties, coverage, orders, encounters and clinical records. A resource of any other type in the hook's context or prefetch is passed on to the decision step and not stored.
 5. **Resolve prefetch** — prefetch templates the EHR did not fulfill are resolved, and the resulting resources are merged into the request's prefetch map for the decision call.
 6. **Proxy to the Decision Service** — the enriched request is forwarded to the **Decision Service** (external to Payerbox), whose determinations Payerbox renders as informational Cards and coverage-information system actions.
 
