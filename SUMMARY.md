@@ -10,6 +10,7 @@
   * [Maintain](run-payerbox/maintain/README.md)
     * [Observability](run-payerbox/maintain/observability.md)
     * [Upgrade](run-payerbox/maintain/upgrade.md)
+    * [Database Indexes](run-payerbox/maintain/indexes.md)
 * [Interop APIs](interop-apis/README.md)
   * [Patient Access](interop-apis/patient-access.md)
   * [Provider Access](interop-apis/provider-access.md)
