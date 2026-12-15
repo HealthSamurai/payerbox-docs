@@ -56,7 +56,7 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 
 **Member consent**
 
-- Consent settings moved to **Data sharing → Consent** and **Data sharing → Payer-to-Payer plans**. See [Consent Settings](fhir-app-portal/consent-settings.md).
+- Consent settings moved from **Settings → Consent** to **Data sharing → Consent** and **Data sharing → Payer-to-Payer plans**. See [Consent Settings](fhir-app-portal/consent-settings.md).
 
 ## October 2026 (`2610`)
 
