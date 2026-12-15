@@ -386,7 +386,7 @@ One service can belong to one reviewer with a diagnosis and to another without i
 - **A code with targets for a diagnosis also needs one target without `dependsOn`**: the reviewer of a request with another diagnosis, or with none. Without it, requests for that code are refused; the rest of the map keeps working.
 - **Two targets that hold for one request must name the same reviewer.** Otherwise that request is refused.
 - **An ICD-10-CM code is compared without its dot and without regard to case**, so `C50.911` and `C50911` are one diagnosis.
-- **A `ValueSet` has to list its codes itself**, in `compose.include.concept` or in an expansion. One defined by a filter, by a whole code system or by another `ValueSet` is not expanded. A set that is missing or cannot be listed refuses the requests for that code. The set is read together with the map, so an edit takes effect within the map's refresh interval.
+- **A `ValueSet` has to hold its codes**: in `compose.include.concept`, or in the `expansion` stored with it. A set defined by a filter, by a whole code system or by another `ValueSet` is read from its expansion only, so store such a set expanded; nothing is expanded for you. An expansion that is one page of a longer one (`total` greater than the entries it holds, or an `offset`) is not read. A set that is missing or cannot be listed refuses the requests for that code. The set is read together with the map, so an edit takes effect within the map's refresh interval.
 
 Where the diagnosis of a request is read:
 
