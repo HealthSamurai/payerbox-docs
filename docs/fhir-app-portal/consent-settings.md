@@ -66,14 +66,7 @@ Click **Add and use this plan**.
 
 Payerbox creates the plan's `Organization`, saves it as your plan and shows *Example Health Plan is now your plan*.
 
-If an `Organization` already carries the code, Payerbox creates nothing:
-
-| Message | What to do |
-|---|---|
-| *NAIC code 12345 belongs to Example Health Plan. Nothing was created: use that plan instead.* | Click **Use Example Health Plan as your plan**, then **Save**. |
-| *NAIC code 12345 belongs to Example Health Plan, one of the other health plans members can pick. Nothing was created.* | The record is on the **Payer-to-Payer plans** tab. A plan can't be both your plan and a plan members pick, and the form offers no action. |
-
-A TIN that is already taken gives the same messages with *TIN* in place of *NAIC code*.
+If an `Organization` already carries the code, Payerbox creates nothing, and the form names that plan. If the form offers **Use Example Health Plan as your plan**, click it, then click **Save**.
 
 ### Check the result
 
