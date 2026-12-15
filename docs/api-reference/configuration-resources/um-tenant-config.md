@@ -77,8 +77,8 @@ One `ConceptMap` per plan, shared by every UM system the plan delegates to: each
   | Step | A service outside the list |
   |---|---|
   | PAS `$submit` | 422 with a `business-rule` outcome |
-  | DTR call that names an order | 422 with a `business-rule` outcome |
-  | CRD hook | an `info` card for that order ("No prior authorization information for ..."). On `order-sign`, `order-dispatch` and `appointment-book` the order is also annotated with coverage information that says nothing was determined: `covered` = `conditional`, `info-needed` = `OTH`, the card's sentence as the `reason`, and no `pa-needed`. The other orders of the hook are answered as usual |
+  | DTR call that names an order | 422 with a `business-rule` outcome, also when the call names listed orders beside it |
+  | CRD hook | an `info` card for that order ("No prior authorization information for ..."). On `order-sign` the order is also annotated with coverage information that says nothing was determined: `covered` = `conditional`, `info-needed` = `OTH`, the card's sentence as the `reason`, and no `pa-needed` (an order that names no `Coverage`, itself or in the prefetch, gets the card alone). The other orders of the hook are answered as usual. Orders are routed by the map on `order-sign` and `order-select`; `order-dispatch` and `appointment-book` get the plan's usual answer |
 
   To keep some services for the plan in a closed list, list them under the plan's own name (a destination with no `UMTenantConfig`, like `payer-1-self`). The rule needs a list and a code: with no route map at all, for an order or a line with no code, and for a follow-up of an authorization that already has a reviewer, nothing changes.
 - **Procedure and revenue codes are separate pools.** Revenue codes (`Claim.item.revenue`) are looked up in the revenue groups, procedure codes (`Claim.item.productOrService`, and the service codings of CRD orders) in the others. A map with no revenue group is never routed by a revenue code, and a four-digit revenue code never matches a procedure code that reads the same.
