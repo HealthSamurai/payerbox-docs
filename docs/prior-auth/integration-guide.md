@@ -1001,7 +1001,7 @@ A request that fails validation is refused and nothing is stored (section 6).
 
 - `Claim.identifier` needs a `system` and a `value` and must be unique per request. Use a `system` that belongs to your organization.
 - Payerbox keeps the resource ids you send. Use ids that are unique across senders, such as UUIDs; the short ids in these examples are for reading only.
-- Set `Claim.id` yourself and keep it: updates need it. If you leave it out, Payerbox assigns one and returns it in `ClaimResponse.request`.
+- Store the `Claim.id` of each request: an update or a cancel points to the request by it. If you send no `id`, take the one Payerbox returns in `ClaimResponse.request`.
 - Identify practitioners by NPI (National Provider Identifier) and organizations by NPI and TIN (Taxpayer Identification Number), as the PAS profiles define.
 - In `Claim.insurer`, send the identifier the host gives for the health plan.
 - `careTeam.provider` references a PractitionerRole or an Organization, not a Practitioner, and each `careTeam` entry carries the `careTeamClaimScope` extension, as the PAS Claim profile requires.
