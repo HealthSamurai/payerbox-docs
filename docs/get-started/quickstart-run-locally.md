@@ -89,7 +89,7 @@ services:
       "
 
   aidbox-admin:
-    image: healthsamurai/aidboxone:2610
+    image: healthsamurai/aidboxone:2611
     pull_policy: always
     restart: unless-stopped
     depends_on:
@@ -129,6 +129,7 @@ services:
       BOX_FHIR_BULK_STORAGE_AWS_BUCKET: aidbox-bulk
       BOX_FHIR_BULK_DATA_EXPORT_NESTED_ELEMENTS: "true"
       BOX_SECURITY_AUDIT_LOG_ENABLED: "true"
+      BOX_SECURITY_SMART_PATIENT_COMPARTMENT: http://smartbox.hs/CompartmentDefinition/smart-patient
       BOX_SECURITY_DEV_MODE: "true"
       BOX_SECURITY_ORGBAC_ENABLED: "true"
       BOX_SECURITY_AUTH_KEYS_SECRET: change-this-secret
@@ -149,7 +150,7 @@ services:
       start_period: 120s
 
   aidbox-dev:
-    image: healthsamurai/aidboxone:2610
+    image: healthsamurai/aidboxone:2611
     pull_policy: always
     restart: unless-stopped
     depends_on:
@@ -181,6 +182,7 @@ services:
       BOX_SEARCH_INCLUDE_CONFORMANT: "true"
       BOX_BOOTSTRAP_FHIR_PACKAGES: "hl7.fhir.r4.core#4.0.1:hl7.fhir.us.core#6.1.0"
       BOX_SECURITY_AUDIT_LOG_ENABLED: "true"
+      BOX_SECURITY_SMART_PATIENT_COMPARTMENT: http://smartbox.hs/CompartmentDefinition/smart-patient
       BOX_SECURITY_DEV_MODE: "true"
       BOX_MODULE_SDC_STRICT_ACCESS_CONTROL: "true"
       BOX_SETTINGS_MODE: read-write
@@ -198,7 +200,7 @@ services:
       start_period: 120s
 
   fhir-app-portal:
-    image: healthsamurai/fhir-app-portal:2610
+    image: healthsamurai/fhir-app-portal:2611
     pull_policy: always
     restart: unless-stopped
     depends_on:
@@ -237,7 +239,7 @@ services:
           "--quiet",
           "--tries=1",
           "--spider",
-          "http://localhost:8095/health",
+          "http://127.0.0.1:8095/health",
         ]
       interval: 10s
       timeout: 5s
@@ -245,7 +247,7 @@ services:
       start_period: 10s
 
   prior-auth:
-    image: healthsamurai/prior-auth:2610
+    image: healthsamurai/prior-auth:2611
     pull_policy: always
     restart: unless-stopped
     depends_on:
@@ -272,7 +274,7 @@ services:
       start_period: 30s
 
   interop:
-    image: healthsamurai/interop:2610
+    image: healthsamurai/interop:2611
     pull_policy: always
     restart: unless-stopped
     depends_on:
@@ -318,7 +320,7 @@ Open `docker-compose.yaml` and replace two values with the JWT licenses you obta
 docker compose up
 ```
 
-First startup takes several minutes while Aidbox downloads the FHIR packages listed in `BOX_BOOTSTRAP_FHIR_PACKAGES`, applies the init bundle (portal access policies, member consent questionnaires and profile fixes, an example health plan, Prior Auth/Interop clients, AwsAccount/rustfs), and the Prior Auth and Interop apps register with admin Aidbox.
+First startup takes several minutes while Aidbox downloads the FHIR packages listed in `BOX_BOOTSTRAP_FHIR_PACKAGES`, applies the init bundle (portal access policies, the SMART patient compartment, member consent questionnaires and profile fixes, an example health plan, Prior Auth/Interop clients, AwsAccount/rustfs), and the Prior Auth and Interop apps register with admin Aidbox.
 
 ## Step 4. Open the UIs
 
