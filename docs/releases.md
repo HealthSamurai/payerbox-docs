@@ -26,7 +26,7 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 
 - For `$bulk-member-match` and `$provider-member-match`, submit the member's demographics and either the member ID on the Coverage or `Coverage.subscriberId`. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
 - Payerbox now updates the `Group` only after a successful export. For each member included in the export, it records the transmission timestamp and the resource types selected for export. See [Export tracking](api-reference/operations/davinci-data-export.md#export-tracking).
-- If your reverse proxy strips a path prefix, set `X-Original-URI` to the requested URI so status URLs (and the manifest links of `$bulk-member-match` and `$provider-member-match`) keep the public prefix. See [Routing and TLS](run-payerbox/deploy.md#routing-and-tls).
+- If your reverse proxy strips a path prefix, set `X-Original-URI` so the Interop APIs keep that prefix in status URLs. See [Routing and TLS](run-payerbox/deploy.md#routing-and-tls).
 - After you upgrade Interop to `2611`, delete any `AccessPolicy` you created for a B2B client: the Interop app now grants B2B clients the access they need. See [Access for B2B clients](api-reference/authentication.md#access-for-b2b-clients).
 
 **Patient Access**
