@@ -226,24 +226,24 @@ helm upgrade --install payerbox healthsamurai/payerbox \
 
 Since 2611 Payerbox can narrow what `patient/` scopes read: no `Account`, `AuditEvent`, `Group`,
 `List` or `Person` (see [Scopes](../api-reference/authentication.md#scopes)). It is off until you
-turn it on. To turn it on, add this to the `config` of both `aidbox-admin` and `aidbox-sandbox`:
-
-```yaml
-BOX_SECURITY_SMART_PATIENT_COMPARTMENT: http://smartbox.hs/CompartmentDefinition/smart-patient
-```
-
-It needs two more things on both Aidbox instances:
+turn it on. Before you turn it on, both `aidbox-admin` and `aidbox-sandbox` need:
 
 - **Aidbox 2611 or newer** (`image.tag`). On 2610 and earlier this compartment makes every
   `Patient` request fail with `500`.
-- **`CompartmentDefinition/smartbox-smart-patient`** in the init bundle. The variable only names
-  its URL. The `payerbox` chart's init bundles do not carry it yet: add it to your init bundle
+- **`CompartmentDefinition/smartbox-smart-patient`** in the init bundle. The variable below only
+  names its URL. The `payerbox` chart's init bundles do not carry it yet: add it to your init bundle
   from the [quickstart admin bundle](https://storage.googleapis.com/payerbox-public/init-bundle-admin.json).
 
 {% hint style="danger" %}
 Set the variable only when the init bundle carries the CompartmentDefinition. If the URL does not
 resolve, Aidbox denies all patient-level access. An empty value does the same.
 {% endhint %}
+
+Then add this to the `config` of both instances:
+
+```yaml
+BOX_SECURITY_SMART_PATIENT_COMPARTMENT: http://smartbox.hs/CompartmentDefinition/smart-patient
+```
 
 ## Step 4 — Add the licenses and verify
 
