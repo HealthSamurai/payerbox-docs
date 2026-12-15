@@ -382,7 +382,7 @@ One service can belong to one reviewer with a diagnosis and to another without i
 </tbody>
 </table>
 
-- **The target for a diagnosis wins** over the target without `dependsOn`, when the request carries the diagnosis. Several `dependsOn` on one target all have to hold.
+- **The target for a diagnosis wins** over the target without `dependsOn`, when the request carries the diagnosis. Several `dependsOn` on one target all have to hold. Only a diagnosis is read: a target that names a diagnosis and another property is not followed, and requests for that code are refused.
 - **A code with targets for a diagnosis also needs one target without `dependsOn`**: the reviewer of a request with another diagnosis, or with none. Without it, requests for that code are refused; the rest of the map keeps working.
 - **Two targets that hold for one request must name the same reviewer.** Otherwise that request is refused.
 - **An ICD-10-CM code is compared without its dot and without regard to case**, so `C50.911` and `C50911` are one diagnosis.
