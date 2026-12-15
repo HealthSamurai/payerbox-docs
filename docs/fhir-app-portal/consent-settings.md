@@ -34,11 +34,13 @@ Click **Save**.
 
 | Setting | What it does | What to know |
 |---|---|---|
-| **Your health plan** | Every choice a member records names this plan as the plan that holds the record. | If members can't save their choices after you pick a plan that your data team loaded, ask the team to check the plan's record against [Referenced records](../api-reference/resources/consent.md#referenced-records). To pick another plan, click **Change**. |
+| **Your health plan** | Your own health plan: the payer whose members use this member portal. Every choice a member records names it as the plan that holds the record. | If members can't save their choices after you pick a plan that your data team loaded, ask the team to check the plan's record against [Referenced records](../api-reference/resources/consent.md#referenced-records). To pick another plan, click **Change**. |
 | **Permission lasts until** | Each Payer-to-Payer permission a member gives ends on this date. | A new date counts only for permissions given after you save it. When the date passes, members can't save choices until you set a new one. |
 | **Let members exclude sensitive records** | Lets a member ask other plans for their non-sensitive records only. | On by default. A member who picks this gets no records from other plans. See [Payer-to-Payer permission](member-portal/consent-panel.md#payer-to-payer-permission). |
 
 ### If your plan is missing from the list
+
+If your plan's record came into Payerbox with your member data, you only pick it. If the list doesn't find it, for example on a new deployment, create it here. This record is never shown to members. To add the plans members pick from on the Payer-to-Payer form, see [Add the plans members can pick](#add-the-plans-members-can-pick).
 
 {% hint style="warning" %}
 Adding your plan saves it right away and undoes any other unsaved changes on the tab. Save them first.
