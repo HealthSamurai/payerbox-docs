@@ -72,6 +72,15 @@ One `ConceptMap` per plan, shared by every UM system the plan delegates to: each
 ```
 
 - **A destination with no config is the plan itself.** `payer-1-self` above has no `UMTenantConfig`, and that is how a map says "these services are reviewed here". `group.unmapped` with `mode: "fixed"` is what every unlisted code resolves to.
+- **A map with no `group.unmapped` is a closed list.** A service it does not list then belongs to nobody, and every step says so in the same words: the service "is not in the payer's list of services for prior authorization here, and the list names no reviewer for a service outside it".
+
+  | Step | A service outside the list |
+  |---|---|
+  | PAS `$submit` | 422 with a `business-rule` outcome |
+  | DTR call that names an order | 422 with a `business-rule` outcome |
+  | CRD hook | an `info` card for that order ("No prior authorization information for ...") and no coverage information for it; the other orders of the hook are answered as usual |
+
+  To keep some services for the plan in a closed list, list them under the plan's own name (a destination with no `UMTenantConfig`, like `payer-1-self`). The rule needs a list and a code: with no route map at all, for an order or a line with no code, and for a follow-up of an authorization that already has a reviewer, nothing changes.
 - **Procedure and revenue codes are separate pools.** Revenue codes (`Claim.item.revenue`) are looked up in the revenue groups, procedure codes (`Claim.item.productOrService`, and the service codings of CRD orders) in the others. A map with no revenue group is never routed by a revenue code, and a four-digit revenue code never matches a procedure code that reads the same.
 - **Revenue codes are normalised to four NUBC digits** on both sides, so `124`, `0124` and `00124` are one code. Procedure codes are matched as written.
 - **Every coding takes part.** All codings of a claim line or an order are looked up, exactly matched `(system, code)` first across every group, then by bare code. A code two groups send to two reviewers is a contradiction in the map: requests touching it are refused, every other code of the map keeps working.
