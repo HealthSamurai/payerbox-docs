@@ -19,7 +19,8 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 **Provider Access**
 
 - When no members match, `$provider-member-match` returns a `MatchedMembers` Group with `quantity` set to `0`. See the [output example](api-reference/operations/provider-member-match.md#output-download).
-- After the request passes validation, Payerbox places a member in `NonMatchedMembers` if the treatment attestation is inactive, falls outside its validity period, or fails to identify both the member and the caller's organization. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
+- Payerbox now returns `422` for a `$provider-member-match` request that does not follow the PDex 2.2.0 input profile, for example a `MemberBundle` without a `Consent`. To get the `422`, install the `pdex-provider-member-match-profiles` and `hrex-fixes` packages in Aidbox (the quickstart already does). Without them, Payerbox accepts such a request with `202`. See [Provider member match profiles](api-reference/implementation-guides.md#provider-member-match-profiles).
+- After the request passes validation, Payerbox places a member in `NonMatchedMembers` if the treatment attestation has status `entered-in-error`, is outside its validity period, or does not name the member or the caller's organization. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
 
 **Payer-to-Payer and Provider Access**
 
