@@ -26,7 +26,7 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 
 - For `$bulk-member-match` and `$provider-member-match`, submit the member's demographics and either the member ID on the Coverage or `Coverage.subscriberId`. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
 - Payerbox now updates the `Group` only after a successful export. For each member included in the export, it records the transmission timestamp and the resource types selected for export. See [Export tracking](api-reference/operations/davinci-data-export.md#export-tracking).
-- The Interop APIs now support the [`X-Original-URI` request header](run-payerbox/deploy.md#routing-and-tls).
+- If your reverse proxy strips a path prefix, set `X-Original-URI` to the requested URI so status URLs (and the manifest links of `$bulk-member-match` and `$provider-member-match`) keep the public prefix. See [Routing and TLS](run-payerbox/deploy.md#routing-and-tls).
 
 **Patient Access**
 
