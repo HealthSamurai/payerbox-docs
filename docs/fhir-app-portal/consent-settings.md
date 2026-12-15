@@ -27,7 +27,7 @@ Members can save choices only while the settings are complete: the plan is set a
 
 ### Add your plan
 
-The plan's Organization usually arrives with the plan's data. When it does not, the picker finds nothing and offers to create it:
+The plan's Organization usually arrives with the plan's data. When it does not, the picker finds nothing and offers to create it.
 
 **Add “<name>” as your plan** (or **Add your plan** under the picker) opens a form for the **Plan name** and at least one of the two codes, the **NAIC company code** (five digits, as listed in the NAIC Consumer Information Source) or the **TIN** (the plan's federal tax id, nine digits, `XX-XXXXXXX`; the hyphen may be left out). Health plans have no NPI: it identifies providers.
 
