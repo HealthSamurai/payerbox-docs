@@ -36,7 +36,7 @@ The example `identifier.system` URLs below are placeholders. Replace them with y
 | Referenced resource | Reference |
 |---|---|
 | The member | `Patient?identifier=https://example.org/fhir/sid/member-id\|<Member ID>` |
-| Your plan's Organization | Use the NAIC code of the Organization configured in [Consent Settings](../../fhir-app-portal/consent-settings.md): `Organization?identifier=urn:oid:2.16.840.1.113883.6.300\|<NAIC code>`. For a TIN, use `Organization?identifier=urn:oid:2.16.840.1.113883.4.4\|<XX-XXXXXXX>`. |
+| Your plan's Organization | Use the NAIC code of the Organization configured on the [Consent tab](../../fhir-app-portal/consent-settings.md#choose-your-health-plan-and-the-end-date): `Organization?identifier=urn:oid:2.16.840.1.113883.6.300\|<NAIC code>`. For a TIN, use `Organization?identifier=urn:oid:2.16.840.1.113883.4.4\|<XX-XXXXXXX>`. |
 | Another health plan's Organization | Use the NAIC code or TIN of a plan in the payer registry `List`. |
 | A resource in the same bundle | Use its `fullUrl`. |
 
@@ -53,7 +53,7 @@ Referenced Patients and Organizations must already exist and declare these profi
 
 See [Referenced records](../../api-reference/resources/consent.md#referenced-records) for details.
 
-These resources are loaded with your data or configured through Consent Settings. Bundle 00 creates them and the payer registry `List` in an empty test environment; the List references the plans by NAIC code. The bundle uses the five-digit NAIC value `12345` required by US Core.
+These resources are loaded with your data or set up in the Admin Portal: see [Data sharing settings](../../fhir-app-portal/consent-settings.md). Bundle 00 creates them and the payer registry `List` in an empty test environment; the List references the plans by NAIC code. The bundle uses the five-digit NAIC value `12345` required by US Core.
 
 The bundle includes explicit resource IDs, which must match any existing resources found by the conditional updates.
 
@@ -3171,7 +3171,16 @@ Accept: application/fhir+json
 
 The member portal's [Data sharing page](../../fhir-app-portal/member-portal/consent-panel.md) creates a new Consent for each decision and [retires](../../api-reference/resources/consent.md#retire-a-record) the previous Consent. The integration described on this page updates one Consent per member and consent type.
 
-The member portal offers the health plans registered in [Consent Settings](../../fhir-app-portal/consent-settings.md#other-health-plans-members-can-pick), not the payer registry `List`.
+The member portal offers the health plans registered on the [Payer-to-Payer plans tab](../../fhir-app-portal/consent-settings.md#add-the-plans-members-can-pick), not the payer registry `List`.
+
+Each of those plans is an `Organization` with these elements:
+
+| Element | Value |
+|---|---|
+| `meta.profile` | `http://hl7.org/fhir/us/davinci-hrex/StructureDefinition/hrex-organization` |
+| `meta.tag` | system `http://healthsamurai.io/fhir/tag`, code `previous-payer` |
+| `type` | system `http://terminology.hl7.org/CodeSystem/organization-type`, code `pay` |
+| `identifier` | NAIC code: system `urn:oid:2.16.840.1.113883.6.300`. TIN: system `urn:oid:2.16.840.1.113883.4.4`, value `XX-XXXXXXX`. |
 
 Both approaches can be used on the same installation. For each member, use a single workflow to record consent decisions; using both workflows can leave separate active Consent resources for the same consent type.
 
