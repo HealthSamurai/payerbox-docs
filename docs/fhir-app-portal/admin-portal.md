@@ -12,7 +12,7 @@ The Admin Portal is a private console where administrators review, approve, and 
 
 Administrators can:
 
-* **Review Apps** — Evaluate submitted apps and approve or reject them
+* **Review Apps** — Evaluate submitted apps and approve or decline them
 * **Manage Active Apps** — Monitor apps, view feedback, check sessions, deactivate if needed
 * **Configure MPF Publications** — On deployments with the MPF module, choose which contracts and plans are published to the Medicare Plan Finder (see [MPF Publications](mpf-publications.md))
 * **Configure the Consent Panel** — Set the plan organization, the Payer-to-Payer end date and options, and the previous payers members can name (see [Consent Settings](consent-settings.md))
@@ -31,13 +31,15 @@ Before approving an app, verify:
 * **Required Links** — Privacy policy, terms of service, homepage
 * **App Details** — Description, icon, contact information
 
-### Approve or Reject
+### Approve or Decline
 
 1. Open the app from the review list
 2. Check all required information
-3. Click **Approve** or **Reject**
+3. Click **Approve & publish** or **Decline**, then confirm in the dialog
 
-If rejecting, provide a reason so the developer can fix the issues and resubmit.
+To decline, pick a **Reason for decline** (or **Other** and type one) and add **Notes to developer** if needed. The developer sees both and can fix the issues and resubmit.
+
+If the decision cannot be saved, an error message says so and the dialog stays open, so you can try again.
 
 ## Manage Active Apps
 
