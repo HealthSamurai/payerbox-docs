@@ -78,7 +78,7 @@ One `ConceptMap` per plan, shared by every UM system the plan delegates to: each
   |---|---|
   | PAS `$submit` | 422 with a `business-rule` outcome |
   | DTR call that names an order | 422 with a `business-rule` outcome |
-  | CRD hook | an `info` card for that order ("No prior authorization information for ...") and no coverage information for it; the other orders of the hook are answered as usual |
+  | CRD hook | an `info` card for that order ("No prior authorization information for ..."). On `order-sign`, `order-dispatch` and `appointment-book` the order is also annotated with coverage information that says nothing was determined: `covered` = `conditional`, `info-needed` = `OTH`, the card's sentence as the `reason`, and no `pa-needed`. The other orders of the hook are answered as usual |
 
   To keep some services for the plan in a closed list, list them under the plan's own name (a destination with no `UMTenantConfig`, like `payer-1-self`). The rule needs a list and a code: with no route map at all, for an order or a line with no code, and for a follow-up of an authorization that already has a reviewer, nothing changes.
 - **Procedure and revenue codes are separate pools.** Revenue codes (`Claim.item.revenue`) are looked up in the revenue groups, procedure codes (`Claim.item.productOrService`, and the service codings of CRD orders) in the others. A map with no revenue group is never routed by a revenue code, and a four-digit revenue code never matches a procedure code that reads the same.
