@@ -275,7 +275,7 @@ Measured on Aidbox 2610.6, on 20.4 million AuditEvents (35 GB): the index is 63 
 
 A member's `GET /fhir/<Type>/_history` is filtered by the patient compartment, and the filter is an `OR` over every compartment parameter of the type: for Condition `subject` or `asserter`, for ExplanationOfBenefit `patient` or `payee`. It runs over the table **and** over `<type>_history`. Postgres uses indexes for an `OR` only when every branch has one, and the `_history` tables have none besides their primary key. Aidbox also counts the whole result before it returns a page, whatever `_total` says.
 
-So, for each type whose history members read and whose tables are large, index every compartment parameter on both tables. The same filter, without the history table, applies when a member's token searches a type without a `patient` parameter (`GET /fhir/Condition?_count=50`). The two types below are the ones measured; [the appendix](#appendix-every-patient-compartment-index) lists the indexes for every type of the compartment:
+So, for each type whose history members read and whose tables are large, index every compartment parameter on both tables. The same filter, without the history table, applies when a member's token searches a type without a `patient` parameter (`GET /fhir/Condition?_count=50`). The two types below are the ones measured:
 
 ```sql
 CREATE INDEX CONCURRENTLY IF NOT EXISTS condition_asserter_idx ON condition ((resource #>> '{asserter,id}'));
@@ -287,6 +287,8 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS explanationofbenefit_history_payee_idx O
 ```
 
 These are btrees for `BOX_FHIR_SEARCH_TOKEN_OPERATOR=#>>`; with `@>` the same filter needs a whole-resource GIN on both tables. A `_history` table that stays small (no updates of that type) needs nothing.
+
+For another type whose members read its history and whose tables are large, index its other compartment parameters the same way, on both tables. The parameters of each type are the paths in the export indexes of [Bulk export](#bulk-export). A path that goes through an array (`Observation.performer`, `Procedure.performer.actor`, `CareTeam.participant.member`, `Coverage.payor`) stays on `@>` under either setting and would need a whole-resource GIN, which has not been measured.
 
 Measured on Aidbox 2610.6, on 30 million Conditions and on 29 million ExplanationOfBenefits with 20 million history versions: a member's `GET /fhir/Condition/_history?_count=200` takes 257 ms with these indexes, instead of a 500 after 60 seconds. On the history table the filter becomes a BitmapOr over the two indexes.
 
@@ -300,13 +302,52 @@ jsonb_path_query_array(resource, '<path to the reference>?(@."resourceType" == "
 
 None of the indexes above serve that expression. Without an index of its own, an export of a single member reads every table of its `_type` list from start to end: about 33 minutes on a box with 96 million Procedures, whether it exports one member or all of them.
 
-The Aidbox team's recommendation is a GIN index on each such expression, one per table and compartment path:
+The Aidbox team's recommendation is a GIN index on each such expression, one per table and compartment path. These are the expressions for the types a Payerbox deployment exports: the types of [Patient Access and Provider Access](#patient-access-and-provider-access), and AuditEvent, which an export without `_type` carries and which is often the largest table. Create them for the tables that are large on your deployment:
 
 ```sql
-CREATE INDEX CONCURRENTLY IF NOT EXISTS procedure_export_subject ON procedure USING gin
-  (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS explanationofbenefit_export_patient ON explanationofbenefit USING gin
-  (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
+-- Tables of millions of rows on the deployment measured above
+CREATE INDEX CONCURRENTLY IF NOT EXISTS procedure_export_subject ON "procedure" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS procedure_export_performer_actor ON "procedure" USING gin (jsonb_path_query_array(resource, '$."performer"."actor"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS explanationofbenefit_export_patient ON "explanationofbenefit" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS explanationofbenefit_export_payee_party ON "explanationofbenefit" USING gin (jsonb_path_query_array(resource, '$."payee"."party"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS auditevent_export_agent_who ON "auditevent" USING gin (jsonb_path_query_array(resource, '$."agent"."who"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS auditevent_export_entity_what ON "auditevent" USING gin (jsonb_path_query_array(resource, '$."entity"."what"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS condition_export_asserter ON "condition" USING gin (jsonb_path_query_array(resource, '$."asserter"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS condition_export_subject ON "condition" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS diagnosticreport_export_subject ON "diagnosticreport" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS encounter_export_subject ON "encounter" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS careplan_export_subject ON "careplan" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS careplan_export_activity_detail_performer ON "careplan" USING gin (jsonb_path_query_array(resource, '$."activity"."detail"."performer"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS goal_export_subject ON "goal" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_export_beneficiary ON "coverage" USING gin (jsonb_path_query_array(resource, '$."beneficiary"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_export_policyholder ON "coverage" USING gin (jsonb_path_query_array(resource, '$."policyHolder"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_export_subscriber ON "coverage" USING gin (jsonb_path_query_array(resource, '$."subscriber"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_export_payor ON "coverage" USING gin (jsonb_path_query_array(resource, '$."payor"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS observation_export_subject ON "observation" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS observation_export_performer ON "observation" USING gin (jsonb_path_query_array(resource, '$."performer"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationrequest_export_subject ON "medicationrequest" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS careteam_export_subject ON "careteam" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS careteam_export_participant_member ON "careteam" USING gin (jsonb_path_query_array(resource, '$."participant"."member"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS immunization_export_patient ON "immunization" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
+-- Small on that deployment
+CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_export_asserter ON "allergyintolerance" USING gin (jsonb_path_query_array(resource, '$."asserter"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_export_patient ON "allergyintolerance" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_export_recorder ON "allergyintolerance" USING gin (jsonb_path_query_array(resource, '$."recorder"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS claim_export_patient ON "claim" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS claim_export_payee_party ON "claim" USING gin (jsonb_path_query_array(resource, '$."payee"."party"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS claimresponse_export_patient ON "claimresponse" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS consent_export_patient ON "consent" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS documentreference_export_subject ON "documentreference" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS documentreference_export_author ON "documentreference" USING gin (jsonb_path_query_array(resource, '$."author"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_export_subject ON "medicationdispense" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_export_subject ON "medicationdispense" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_export_receiver ON "medicationdispense" USING gin (jsonb_path_query_array(resource, '$."receiver"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS questionnaireresponse_export_author ON "questionnaireresponse" USING gin (jsonb_path_query_array(resource, '$."author"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS questionnaireresponse_export_subject ON "questionnaireresponse" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS relatedperson_export_patient ON "relatedperson" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS servicerequest_export_subject ON "servicerequest" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS servicerequest_export_performer ON "servicerequest" USING gin (jsonb_path_query_array(resource, '$."performer"?(@."resourceType" == "Patient")."id"'::jsonpath));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS specimen_export_subject ON "specimen" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
 ```
 
 An index serves only its exact expression, and the expression depends on the deployment:
@@ -315,7 +356,7 @@ An index serves only its exact expression, and the expression depends on the dep
 - To take the expressions from your own box: on a copy of it, set `log_statement = all` in PostgreSQL, run one `Patient/$export` for a single patient, and read the `jsonb_path_query_array` paths from the log. They are bind parameters, so they are in the log's `DETAIL: Parameters:` lines.
 - The path is a bind parameter in the export's query. PostgreSQL uses an expression index only when it plans the query with the value. An export opens its own connection and runs each type's query once, so it is planned with the value.
 
-Each such index holds patient ids only and is small, but building it reads the whole table. [The appendix](#appendix-every-patient-compartment-index) lists the expressions for every type and path of the compartment, AuditEvent included: an export without `_type` carries AuditEvent, and that table is often the largest.
+Each such index holds patient ids only and is small, but building it reads the whole table.
 
 Measured on Aidbox 2610.6, on a box with 96 million Procedures, 29 million ExplanationOfBenefits and 30 million Conditions, with these indexes on the large tables:
 
@@ -416,432 +457,6 @@ Read the results with two caveats:
 - The candidate lists and the `has_index` flag know only Aidbox's own names and the `@>` form. They propose a whole-resource GIN for every reference parameter and show `has_index: false` for the `*_pt_idx` btrees of this page, even when those are used. Trust the plan from `_explain=plan,no-analyze`.
 
 The `aidbox.index/suggest-index` and `aidbox.index/suggest-index-query` RPCs, still described in parts of the Aidbox documentation, are not available in Aidbox 2610.
-
-## Appendix: every patient-compartment index
-
-These lists cover the whole R4 Patient compartment as Aidbox 2610.6 builds it with the implementation guides of a Payerbox deployment (FHIR R4 4.0.1, US Core 6.1.0, CARIN BB 2.1.0, PDex 2.1.0, US Drug Formulary 2.1.0, Plan-Net 1.2.0). Create them only for the types whose tables are large on your deployment, see [When a table needs an index](#when-a-table-needs-an-index). A box with other SearchParameters can need other export expressions; [Bulk export](#bulk-export) says how to read them from the box.
-
-### Compartment paths
-
-| Resource | Compartment path | Path through an array | Search, history: index | Export: index |
-|---|---|---|---|---|
-| Account | `subject` | yes | `account_resource_gin_path` and `account_history_resource_gin_path` (whole-resource GIN) | `account_export_subject` |
-| AdverseEvent | `subject` | no | `adverseevent_subject_idx`, `adverseevent_history_subject_idx` | `adverseevent_export_subject` |
-| AllergyIntolerance | `asserter` | no | `allergyintolerance_asserter_idx`, `allergyintolerance_history_asserter_idx` | `allergyintolerance_export_asserter` |
-| AllergyIntolerance | `patient` | no | `allergyintolerance_pt_idx`, `allergyintolerance_history_pt_idx` | `allergyintolerance_export_patient` |
-| AllergyIntolerance | `recorder` | no | `allergyintolerance_recorder_idx`, `allergyintolerance_history_recorder_idx` | `allergyintolerance_export_recorder` |
-| Appointment | `participant.actor` | yes | `appointment_resource_gin_path` and `appointment_history_resource_gin_path` (whole-resource GIN) | `appointment_export_participant_actor` |
-| AppointmentResponse | `actor` | no | `appointmentresponse_actor_idx`, `appointmentresponse_history_actor_idx` | `appointmentresponse_export_actor` |
-| AuditEvent | `agent.who` | yes | the `Search` override and `auditevent_patient_ids_gin` of [AuditEvent read by a member](#auditevent-read-by-a-member) | `auditevent_export_agent_who` |
-| AuditEvent | `entity.what` | yes | the `Search` override and `auditevent_patient_ids_gin` of [AuditEvent read by a member](#auditevent-read-by-a-member) | `auditevent_export_entity_what` |
-| Basic | `author` | no | `basic_author_idx`, `basic_history_author_idx` | `basic_export_author` |
-| Basic | `subject` | no | `basic_subject_idx`, `basic_history_subject_idx` | `basic_export_subject` |
-| BodyStructure | `patient` | no | `bodystructure_patient_idx`, `bodystructure_history_patient_idx` | `bodystructure_export_patient` |
-| CarePlan | `activity.detail.performer` | yes | `careplan_resource_gin_path` and `careplan_history_resource_gin_path` (whole-resource GIN) | `careplan_export_activity_detail_performer` |
-| CarePlan | `subject` | no | `careplan_pt_idx`, `careplan_history_pt_idx` | `careplan_export_subject` |
-| CareTeam | `participant.member` | yes | `careteam_resource_gin_path` and `careteam_history_resource_gin_path` (whole-resource GIN) | `careteam_export_participant_member` |
-| CareTeam | `subject` | no | `careteam_pt_idx`, `careteam_history_pt_idx` | `careteam_export_subject` |
-| ChargeItem | `subject` | no | `chargeitem_subject_idx`, `chargeitem_history_subject_idx` | `chargeitem_export_subject` |
-| Claim | `patient` | no | `claim_pt_idx`, `claim_history_pt_idx` | `claim_export_patient` |
-| Claim | `payee.party` | no | `claim_payee_idx`, `claim_history_payee_idx` | `claim_export_payee_party` |
-| ClaimResponse | `patient` | no | `claimresponse_pt_idx`, `claimresponse_history_pt_idx` | `claimresponse_export_patient` |
-| ClinicalImpression | `subject` | no | `clinicalimpression_subject_idx`, `clinicalimpression_history_subject_idx` | `clinicalimpression_export_subject` |
-| Communication | `recipient` | yes | `communication_resource_gin_path` and `communication_history_resource_gin_path` (whole-resource GIN) | `communication_export_recipient` |
-| Communication | `sender` | no | `communication_sender_idx`, `communication_history_sender_idx` | `communication_export_sender` |
-| Communication | `subject` | no | `communication_subject_idx`, `communication_history_subject_idx` | `communication_export_subject` |
-| CommunicationRequest | `recipient` | yes | `communicationrequest_resource_gin_path` and `communicationrequest_history_resource_gin_path` (whole-resource GIN) | `communicationrequest_export_recipient` |
-| CommunicationRequest | `requester` | no | `communicationrequest_requester_idx`, `communicationrequest_history_requester_idx` | `communicationrequest_export_requester` |
-| CommunicationRequest | `sender` | no | `communicationrequest_sender_idx`, `communicationrequest_history_sender_idx` | `communicationrequest_export_sender` |
-| CommunicationRequest | `subject` | no | `communicationrequest_subject_idx`, `communicationrequest_history_subject_idx` | `communicationrequest_export_subject` |
-| Composition | `attester.party` | yes | `composition_resource_gin_path` and `composition_history_resource_gin_path` (whole-resource GIN) | `composition_export_attester_party` |
-| Composition | `author` | yes | `composition_resource_gin_path` and `composition_history_resource_gin_path` (whole-resource GIN) | `composition_export_author` |
-| Composition | `subject` | no | `composition_subject_idx`, `composition_history_subject_idx` | `composition_export_subject` |
-| Condition | `asserter` | no | `condition_asserter_idx`, `condition_history_asserter_idx` | `condition_export_asserter` |
-| Condition | `subject` | no | `condition_pt_idx`, `condition_history_pt_idx` | `condition_export_subject` |
-| Consent | `patient` | no | `consent_pt_idx`, `consent_history_pt_idx` | `consent_export_patient` |
-| Coverage | `beneficiary` | no | `coverage_pt_idx`, `coverage_history_pt_idx` | `coverage_export_beneficiary` |
-| Coverage | `payor` | yes | `coverage_resource_gin_path` and `coverage_history_resource_gin_path` (whole-resource GIN) | `coverage_export_payor` |
-| Coverage | `policyHolder` | no | `coverage_policyholder_idx`, `coverage_history_policyholder_idx` | `coverage_export_policyholder` |
-| Coverage | `subscriber` | no | `coverage_subscriber_idx`, `coverage_history_subscriber_idx` | `coverage_export_subscriber` |
-| CoverageEligibilityRequest | `patient` | no | `coverageeligibilityrequest_patient_idx`, `coverageeligibilityrequest_history_patient_idx` | `coverageeligibilityrequest_export_patient` |
-| CoverageEligibilityResponse | `patient` | no | `coverageeligibilityresponse_patient_idx`, `coverageeligibilityresponse_history_patient_idx` | `coverageeligibilityresponse_export_patient` |
-| DetectedIssue | `patient` | no | `detectedissue_patient_idx`, `detectedissue_history_patient_idx` | `detectedissue_export_patient` |
-| DeviceRequest | `performer` | no | `devicerequest_performer_idx`, `devicerequest_history_performer_idx` | `devicerequest_export_performer` |
-| DeviceRequest | `subject` | no | `devicerequest_subject_idx`, `devicerequest_history_subject_idx` | `devicerequest_export_subject` |
-| DeviceUseStatement | `subject` | no | `deviceusestatement_subject_idx`, `deviceusestatement_history_subject_idx` | `deviceusestatement_export_subject` |
-| DiagnosticReport | `subject` | no | `diagnosticreport_pt_idx`, `diagnosticreport_history_pt_idx` | `diagnosticreport_export_subject` |
-| DocumentManifest | `author` | yes | `documentmanifest_resource_gin_path` and `documentmanifest_history_resource_gin_path` (whole-resource GIN) | `documentmanifest_export_author` |
-| DocumentManifest | `recipient` | yes | `documentmanifest_resource_gin_path` and `documentmanifest_history_resource_gin_path` (whole-resource GIN) | `documentmanifest_export_recipient` |
-| DocumentManifest | `subject` | no | `documentmanifest_subject_idx`, `documentmanifest_history_subject_idx` | `documentmanifest_export_subject` |
-| DocumentReference | `author` | yes | `documentreference_resource_gin_path` and `documentreference_history_resource_gin_path` (whole-resource GIN) | `documentreference_export_author` |
-| DocumentReference | `subject` | no | `documentreference_pt_idx`, `documentreference_history_pt_idx` | `documentreference_export_subject` |
-| Encounter | `subject` | no | `encounter_pt_idx`, `encounter_history_pt_idx` | `encounter_export_subject` |
-| EnrollmentRequest | `candidate` | no | `enrollmentrequest_candidate_idx`, `enrollmentrequest_history_candidate_idx` | `enrollmentrequest_export_candidate` |
-| EpisodeOfCare | `patient` | no | `episodeofcare_patient_idx`, `episodeofcare_history_patient_idx` | `episodeofcare_export_patient` |
-| ExplanationOfBenefit | `patient` | no | `explanationofbenefit_pt_idx`, `explanationofbenefit_history_pt_idx` | `explanationofbenefit_export_patient` |
-| ExplanationOfBenefit | `payee.party` | no | `explanationofbenefit_payee_idx`, `explanationofbenefit_history_payee_idx` | `explanationofbenefit_export_payee_party` |
-| FamilyMemberHistory | `patient` | no | `familymemberhistory_patient_idx`, `familymemberhistory_history_patient_idx` | `familymemberhistory_export_patient` |
-| Flag | `subject` | no | `flag_subject_idx`, `flag_history_subject_idx` | `flag_export_subject` |
-| Goal | `subject` | no | `goal_pt_idx`, `goal_history_pt_idx` | `goal_export_subject` |
-| Group | `member.entity` | yes | `group_resource_gin_path` and `group_history_resource_gin_path` (whole-resource GIN) | `group_export_member_entity` |
-| ImagingStudy | `subject` | no | `imagingstudy_subject_idx`, `imagingstudy_history_subject_idx` | `imagingstudy_export_subject` |
-| Immunization | `patient` | no | `immunization_pt_idx`, `immunization_history_pt_idx` | `immunization_export_patient` |
-| ImmunizationEvaluation | `patient` | no | `immunizationevaluation_patient_idx`, `immunizationevaluation_history_patient_idx` | `immunizationevaluation_export_patient` |
-| ImmunizationRecommendation | `patient` | no | `immunizationrecommendation_patient_idx`, `immunizationrecommendation_history_patient_idx` | `immunizationrecommendation_export_patient` |
-| Invoice | `recipient` | no | `invoice_recipient_idx`, `invoice_history_recipient_idx` | `invoice_export_recipient` |
-| Invoice | `subject` | no | `invoice_subject_idx`, `invoice_history_subject_idx` | `invoice_export_subject` |
-| Invoice | `subject` | no | `invoice_subject_idx`, `invoice_history_subject_idx` | `invoice_export_subject` |
-| List | `source` | no | `list_source_idx`, `list_history_source_idx` | `list_export_source` |
-| List | `subject` | no | `list_subject_idx`, `list_history_subject_idx` | `list_export_subject` |
-| MeasureReport | `subject` | no | `measurereport_subject_idx`, `measurereport_history_subject_idx` | `measurereport_export_subject` |
-| Media | `subject` | no | `media_subject_idx`, `media_history_subject_idx` | `media_export_subject` |
-| MedicationAdministration | `performer.actor` | yes | `medicationadministration_resource_gin_path` and `medicationadministration_history_resource_gin_path` (whole-resource GIN) | `medicationadministration_export_performer_actor` |
-| MedicationAdministration | `subject` | no | `medicationadministration_subject_idx`, `medicationadministration_history_subject_idx` | `medicationadministration_export_subject` |
-| MedicationAdministration | `subject` | no | `medicationadministration_subject_idx`, `medicationadministration_history_subject_idx` | `medicationadministration_export_subject` |
-| MedicationDispense | `receiver` | yes | `medicationdispense_resource_gin_path` and `medicationdispense_history_resource_gin_path` (whole-resource GIN) | `medicationdispense_export_receiver` |
-| MedicationDispense | `subject` | no | `medicationdispense_pt_idx`, `medicationdispense_history_pt_idx` | `medicationdispense_export_subject` |
-| MedicationDispense | `subject` | no | `medicationdispense_pt_idx`, `medicationdispense_history_pt_idx` | `medicationdispense_export_subject` |
-| MedicationRequest | `subject` | no | `medicationrequest_pt_idx`, `medicationrequest_history_pt_idx` | `medicationrequest_export_subject` |
-| MedicationStatement | `subject` | no | `medicationstatement_subject_idx`, `medicationstatement_history_subject_idx` | `medicationstatement_export_subject` |
-| MolecularSequence | `patient` | no | `molecularsequence_patient_idx`, `molecularsequence_history_patient_idx` | `molecularsequence_export_patient` |
-| NutritionOrder | `patient` | no | `nutritionorder_patient_idx`, `nutritionorder_history_patient_idx` | `nutritionorder_export_patient` |
-| Observation | `performer` | yes | `observation_resource_gin_path` and `observation_history_resource_gin_path` (whole-resource GIN) | `observation_export_performer` |
-| Observation | `subject` | no | `observation_pt_idx`, `observation_history_pt_idx` | `observation_export_subject` |
-| Person | `link.target` | yes | `person_resource_gin_path` and `person_history_resource_gin_path` (whole-resource GIN) | `person_export_link_target` |
-| Procedure | `performer.actor` | yes | `procedure_resource_gin_path` and `procedure_history_resource_gin_path` (whole-resource GIN) | `procedure_export_performer_actor` |
-| Procedure | `subject` | no | `procedure_pt_idx`, `procedure_history_pt_idx` | `procedure_export_subject` |
-| Provenance | `target` | yes | `provenance_resource_gin_path` and `provenance_history_resource_gin_path` (whole-resource GIN) | `provenance_export_target` |
-| QuestionnaireResponse | `author` | no | `questionnaireresponse_author_idx`, `questionnaireresponse_history_author_idx` | `questionnaireresponse_export_author` |
-| QuestionnaireResponse | `subject` | no | `questionnaireresponse_pt_idx`, `questionnaireresponse_history_pt_idx` | `questionnaireresponse_export_subject` |
-| RelatedPerson | `patient` | no | `relatedperson_pt_idx`, `relatedperson_history_pt_idx` | `relatedperson_export_patient` |
-| RequestGroup | `action.participant` | yes | `requestgroup_resource_gin_path` and `requestgroup_history_resource_gin_path` (whole-resource GIN) | `requestgroup_export_action_participant` |
-| RequestGroup | `subject` | no | `requestgroup_subject_idx`, `requestgroup_history_subject_idx` | `requestgroup_export_subject` |
-| ResearchSubject | `individual` | no | `researchsubject_individual_idx`, `researchsubject_history_individual_idx` | `researchsubject_export_individual` |
-| RiskAssessment | `subject` | no | `riskassessment_subject_idx`, `riskassessment_history_subject_idx` | `riskassessment_export_subject` |
-| Schedule | `actor` | yes | `schedule_resource_gin_path` and `schedule_history_resource_gin_path` (whole-resource GIN) | `schedule_export_actor` |
-| ServiceRequest | `performer` | yes | `servicerequest_resource_gin_path` and `servicerequest_history_resource_gin_path` (whole-resource GIN) | `servicerequest_export_performer` |
-| ServiceRequest | `subject` | no | `servicerequest_pt_idx`, `servicerequest_history_pt_idx` | `servicerequest_export_subject` |
-| Specimen | `subject` | no | `specimen_pt_idx`, `specimen_history_pt_idx` | `specimen_export_subject` |
-| SupplyDelivery | `patient` | no | `supplydelivery_patient_idx`, `supplydelivery_history_patient_idx` | `supplydelivery_export_patient` |
-| SupplyRequest | `deliverTo` | no | `supplyrequest_deliverto_idx`, `supplyrequest_history_deliverto_idx` | `supplyrequest_export_deliverto` |
-| VisionPrescription | `patient` | no | `visionprescription_patient_idx`, `visionprescription_history_patient_idx` | `visionprescription_export_patient` |
-
-### Searches and type history by a member
-
-For a path without arrays, a btree on the table and on its `_history` table (under `BOX_FHIR_SEARCH_TOKEN_OPERATOR=#>>`). The `*_pt_idx` indexes of [Patient Access and Provider Access](#patient-access-and-provider-access) are the same indexes as the patient path here; `IF NOT EXISTS` skips them.
-
-```sql
-CREATE INDEX CONCURRENTLY IF NOT EXISTS adverseevent_subject_idx ON "adverseevent" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS adverseevent_history_subject_idx ON "adverseevent_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_asserter_idx ON "allergyintolerance" ((resource #>> '{asserter,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_history_asserter_idx ON "allergyintolerance_history" ((resource #>> '{asserter,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_pt_idx ON "allergyintolerance" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_history_pt_idx ON "allergyintolerance_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_recorder_idx ON "allergyintolerance" ((resource #>> '{recorder,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_history_recorder_idx ON "allergyintolerance_history" ((resource #>> '{recorder,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS appointmentresponse_actor_idx ON "appointmentresponse" ((resource #>> '{actor,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS appointmentresponse_history_actor_idx ON "appointmentresponse_history" ((resource #>> '{actor,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS basic_author_idx ON "basic" ((resource #>> '{author,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS basic_history_author_idx ON "basic_history" ((resource #>> '{author,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS basic_subject_idx ON "basic" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS basic_history_subject_idx ON "basic_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS bodystructure_patient_idx ON "bodystructure" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS bodystructure_history_patient_idx ON "bodystructure_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careplan_pt_idx ON "careplan" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careplan_history_pt_idx ON "careplan_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careteam_pt_idx ON "careteam" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careteam_history_pt_idx ON "careteam_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS chargeitem_subject_idx ON "chargeitem" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS chargeitem_history_subject_idx ON "chargeitem_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS claim_pt_idx ON "claim" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS claim_history_pt_idx ON "claim_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS claim_payee_idx ON "claim" ((resource #>> '{payee,party,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS claim_history_payee_idx ON "claim_history" ((resource #>> '{payee,party,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS claimresponse_pt_idx ON "claimresponse" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS claimresponse_history_pt_idx ON "claimresponse_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS clinicalimpression_subject_idx ON "clinicalimpression" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS clinicalimpression_history_subject_idx ON "clinicalimpression_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communication_sender_idx ON "communication" ((resource #>> '{sender,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communication_history_sender_idx ON "communication_history" ((resource #>> '{sender,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communication_subject_idx ON "communication" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communication_history_subject_idx ON "communication_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_requester_idx ON "communicationrequest" ((resource #>> '{requester,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_history_requester_idx ON "communicationrequest_history" ((resource #>> '{requester,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_sender_idx ON "communicationrequest" ((resource #>> '{sender,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_history_sender_idx ON "communicationrequest_history" ((resource #>> '{sender,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_subject_idx ON "communicationrequest" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_history_subject_idx ON "communicationrequest_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS composition_subject_idx ON "composition" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS composition_history_subject_idx ON "composition_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS condition_asserter_idx ON "condition" ((resource #>> '{asserter,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS condition_history_asserter_idx ON "condition_history" ((resource #>> '{asserter,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS condition_pt_idx ON "condition" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS condition_history_pt_idx ON "condition_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS consent_pt_idx ON "consent" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS consent_history_pt_idx ON "consent_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_pt_idx ON "coverage" ((resource #>> '{beneficiary,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_history_pt_idx ON "coverage_history" ((resource #>> '{beneficiary,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_policyholder_idx ON "coverage" ((resource #>> '{policyHolder,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_history_policyholder_idx ON "coverage_history" ((resource #>> '{policyHolder,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_subscriber_idx ON "coverage" ((resource #>> '{subscriber,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_history_subscriber_idx ON "coverage_history" ((resource #>> '{subscriber,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverageeligibilityrequest_patient_idx ON "coverageeligibilityrequest" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverageeligibilityrequest_history_patient_idx ON "coverageeligibilityrequest_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverageeligibilityresponse_patient_idx ON "coverageeligibilityresponse" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverageeligibilityresponse_history_patient_idx ON "coverageeligibilityresponse_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS detectedissue_patient_idx ON "detectedissue" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS detectedissue_history_patient_idx ON "detectedissue_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS devicerequest_performer_idx ON "devicerequest" ((resource #>> '{performer,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS devicerequest_history_performer_idx ON "devicerequest_history" ((resource #>> '{performer,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS devicerequest_subject_idx ON "devicerequest" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS devicerequest_history_subject_idx ON "devicerequest_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS deviceusestatement_subject_idx ON "deviceusestatement" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS deviceusestatement_history_subject_idx ON "deviceusestatement_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS diagnosticreport_pt_idx ON "diagnosticreport" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS diagnosticreport_history_pt_idx ON "diagnosticreport_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentmanifest_subject_idx ON "documentmanifest" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentmanifest_history_subject_idx ON "documentmanifest_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentreference_pt_idx ON "documentreference" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentreference_history_pt_idx ON "documentreference_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS encounter_pt_idx ON "encounter" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS encounter_history_pt_idx ON "encounter_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS enrollmentrequest_candidate_idx ON "enrollmentrequest" ((resource #>> '{candidate,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS enrollmentrequest_history_candidate_idx ON "enrollmentrequest_history" ((resource #>> '{candidate,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS episodeofcare_patient_idx ON "episodeofcare" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS episodeofcare_history_patient_idx ON "episodeofcare_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS explanationofbenefit_pt_idx ON "explanationofbenefit" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS explanationofbenefit_history_pt_idx ON "explanationofbenefit_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS explanationofbenefit_payee_idx ON "explanationofbenefit" ((resource #>> '{payee,party,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS explanationofbenefit_history_payee_idx ON "explanationofbenefit_history" ((resource #>> '{payee,party,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS familymemberhistory_patient_idx ON "familymemberhistory" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS familymemberhistory_history_patient_idx ON "familymemberhistory_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS flag_subject_idx ON "flag" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS flag_history_subject_idx ON "flag_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS goal_pt_idx ON "goal" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS goal_history_pt_idx ON "goal_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS imagingstudy_subject_idx ON "imagingstudy" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS imagingstudy_history_subject_idx ON "imagingstudy_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS immunization_pt_idx ON "immunization" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS immunization_history_pt_idx ON "immunization_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS immunizationevaluation_patient_idx ON "immunizationevaluation" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS immunizationevaluation_history_patient_idx ON "immunizationevaluation_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS immunizationrecommendation_patient_idx ON "immunizationrecommendation" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS immunizationrecommendation_history_patient_idx ON "immunizationrecommendation_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS invoice_recipient_idx ON "invoice" ((resource #>> '{recipient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS invoice_history_recipient_idx ON "invoice_history" ((resource #>> '{recipient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS invoice_subject_idx ON "invoice" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS invoice_history_subject_idx ON "invoice_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS invoice_subject_idx ON "invoice" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS invoice_history_subject_idx ON "invoice_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS list_source_idx ON "list" ((resource #>> '{source,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS list_history_source_idx ON "list_history" ((resource #>> '{source,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS list_subject_idx ON "list" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS list_history_subject_idx ON "list_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS measurereport_subject_idx ON "measurereport" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS measurereport_history_subject_idx ON "measurereport_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS media_subject_idx ON "media" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS media_history_subject_idx ON "media_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationadministration_subject_idx ON "medicationadministration" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationadministration_history_subject_idx ON "medicationadministration_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationadministration_subject_idx ON "medicationadministration" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationadministration_history_subject_idx ON "medicationadministration_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_pt_idx ON "medicationdispense" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_history_pt_idx ON "medicationdispense_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_pt_idx ON "medicationdispense" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_history_pt_idx ON "medicationdispense_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationrequest_pt_idx ON "medicationrequest" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationrequest_history_pt_idx ON "medicationrequest_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationstatement_subject_idx ON "medicationstatement" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationstatement_history_subject_idx ON "medicationstatement_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS molecularsequence_patient_idx ON "molecularsequence" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS molecularsequence_history_patient_idx ON "molecularsequence_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS nutritionorder_patient_idx ON "nutritionorder" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS nutritionorder_history_patient_idx ON "nutritionorder_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS observation_pt_idx ON "observation" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS observation_history_pt_idx ON "observation_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS procedure_pt_idx ON "procedure" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS procedure_history_pt_idx ON "procedure_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS questionnaireresponse_author_idx ON "questionnaireresponse" ((resource #>> '{author,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS questionnaireresponse_history_author_idx ON "questionnaireresponse_history" ((resource #>> '{author,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS questionnaireresponse_pt_idx ON "questionnaireresponse" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS questionnaireresponse_history_pt_idx ON "questionnaireresponse_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS relatedperson_pt_idx ON "relatedperson" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS relatedperson_history_pt_idx ON "relatedperson_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS requestgroup_subject_idx ON "requestgroup" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS requestgroup_history_subject_idx ON "requestgroup_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS researchsubject_individual_idx ON "researchsubject" ((resource #>> '{individual,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS researchsubject_history_individual_idx ON "researchsubject_history" ((resource #>> '{individual,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS riskassessment_subject_idx ON "riskassessment" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS riskassessment_history_subject_idx ON "riskassessment_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS servicerequest_pt_idx ON "servicerequest" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS servicerequest_history_pt_idx ON "servicerequest_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS specimen_pt_idx ON "specimen" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS specimen_history_pt_idx ON "specimen_history" ((resource #>> '{subject,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS supplydelivery_patient_idx ON "supplydelivery" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS supplydelivery_history_patient_idx ON "supplydelivery_history" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS supplyrequest_deliverto_idx ON "supplyrequest" ((resource #>> '{deliverTo,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS supplyrequest_history_deliverto_idx ON "supplyrequest_history" ((resource #>> '{deliverTo,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS visionprescription_patient_idx ON "visionprescription" ((resource #>> '{patient,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS visionprescription_history_patient_idx ON "visionprescription_history" ((resource #>> '{patient,id}'));
-```
-
-A path through an array stays on `@>` under either setting, so it needs a GIN on the whole resource, on both tables. Create these only for a type whose members read its type history, or search it without a `patient` parameter, and whose tables are large. AuditEvent is the exception: use the `Search` override of [AuditEvent read by a member](#auditevent-read-by-a-member) instead.
-
-{% hint style="warning" %}
-Not measured. The whole-resource GINs are what Aidbox's own index candidates propose for these paths. A GIN on the whole resource is large (8–10 % of the table), and with a small `_count` the planner can still prefer reading the table, see [Before the indexes](#before-the-indexes-the-token-operator-setting).
-{% endhint %}
-
-```sql
-CREATE INDEX CONCURRENTLY IF NOT EXISTS account_resource_gin_path ON "account" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS account_history_resource_gin_path ON "account_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS appointment_resource_gin_path ON "appointment" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS appointment_history_resource_gin_path ON "appointment_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careplan_resource_gin_path ON "careplan" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careplan_history_resource_gin_path ON "careplan_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careteam_resource_gin_path ON "careteam" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careteam_history_resource_gin_path ON "careteam_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communication_resource_gin_path ON "communication" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communication_history_resource_gin_path ON "communication_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_resource_gin_path ON "communicationrequest" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_history_resource_gin_path ON "communicationrequest_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS composition_resource_gin_path ON "composition" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS composition_history_resource_gin_path ON "composition_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_resource_gin_path ON "coverage" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_history_resource_gin_path ON "coverage_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentmanifest_resource_gin_path ON "documentmanifest" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentmanifest_history_resource_gin_path ON "documentmanifest_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentreference_resource_gin_path ON "documentreference" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentreference_history_resource_gin_path ON "documentreference_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS group_resource_gin_path ON "group" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS group_history_resource_gin_path ON "group_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationadministration_resource_gin_path ON "medicationadministration" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationadministration_history_resource_gin_path ON "medicationadministration_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_resource_gin_path ON "medicationdispense" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_history_resource_gin_path ON "medicationdispense_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS observation_resource_gin_path ON "observation" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS observation_history_resource_gin_path ON "observation_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS person_resource_gin_path ON "person" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS person_history_resource_gin_path ON "person_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS procedure_resource_gin_path ON "procedure" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS procedure_history_resource_gin_path ON "procedure_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS provenance_resource_gin_path ON "provenance" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS provenance_history_resource_gin_path ON "provenance_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS requestgroup_resource_gin_path ON "requestgroup" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS requestgroup_history_resource_gin_path ON "requestgroup_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS schedule_resource_gin_path ON "schedule" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS schedule_history_resource_gin_path ON "schedule_history" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS servicerequest_resource_gin_path ON "servicerequest" USING gin (resource jsonb_path_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS servicerequest_history_resource_gin_path ON "servicerequest_history" USING gin (resource jsonb_path_ops);
-```
-
-### Bulk export
-
-One GIN per compartment path. The expressions must match the export's SQL exactly; these match Aidbox 2610.6 with the guides above.
-
-```sql
-CREATE INDEX CONCURRENTLY IF NOT EXISTS account_export_subject ON "account" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS adverseevent_export_subject ON "adverseevent" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_export_asserter ON "allergyintolerance" USING gin (jsonb_path_query_array(resource, '$."asserter"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_export_patient ON "allergyintolerance" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS allergyintolerance_export_recorder ON "allergyintolerance" USING gin (jsonb_path_query_array(resource, '$."recorder"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS appointment_export_participant_actor ON "appointment" USING gin (jsonb_path_query_array(resource, '$."participant"."actor"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS appointmentresponse_export_actor ON "appointmentresponse" USING gin (jsonb_path_query_array(resource, '$."actor"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS auditevent_export_agent_who ON "auditevent" USING gin (jsonb_path_query_array(resource, '$."agent"."who"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS auditevent_export_entity_what ON "auditevent" USING gin (jsonb_path_query_array(resource, '$."entity"."what"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS basic_export_author ON "basic" USING gin (jsonb_path_query_array(resource, '$."author"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS basic_export_subject ON "basic" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS bodystructure_export_patient ON "bodystructure" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careplan_export_activity_detail_performer ON "careplan" USING gin (jsonb_path_query_array(resource, '$."activity"."detail"."performer"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careplan_export_subject ON "careplan" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careteam_export_participant_member ON "careteam" USING gin (jsonb_path_query_array(resource, '$."participant"."member"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS careteam_export_subject ON "careteam" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS chargeitem_export_subject ON "chargeitem" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS claim_export_patient ON "claim" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS claim_export_payee_party ON "claim" USING gin (jsonb_path_query_array(resource, '$."payee"."party"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS claimresponse_export_patient ON "claimresponse" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS clinicalimpression_export_subject ON "clinicalimpression" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communication_export_recipient ON "communication" USING gin (jsonb_path_query_array(resource, '$."recipient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communication_export_sender ON "communication" USING gin (jsonb_path_query_array(resource, '$."sender"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communication_export_subject ON "communication" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_export_recipient ON "communicationrequest" USING gin (jsonb_path_query_array(resource, '$."recipient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_export_requester ON "communicationrequest" USING gin (jsonb_path_query_array(resource, '$."requester"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_export_sender ON "communicationrequest" USING gin (jsonb_path_query_array(resource, '$."sender"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS communicationrequest_export_subject ON "communicationrequest" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS composition_export_attester_party ON "composition" USING gin (jsonb_path_query_array(resource, '$."attester"."party"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS composition_export_author ON "composition" USING gin (jsonb_path_query_array(resource, '$."author"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS composition_export_subject ON "composition" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS condition_export_asserter ON "condition" USING gin (jsonb_path_query_array(resource, '$."asserter"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS condition_export_subject ON "condition" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS consent_export_patient ON "consent" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_export_beneficiary ON "coverage" USING gin (jsonb_path_query_array(resource, '$."beneficiary"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_export_payor ON "coverage" USING gin (jsonb_path_query_array(resource, '$."payor"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_export_policyholder ON "coverage" USING gin (jsonb_path_query_array(resource, '$."policyHolder"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_export_subscriber ON "coverage" USING gin (jsonb_path_query_array(resource, '$."subscriber"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverageeligibilityrequest_export_patient ON "coverageeligibilityrequest" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverageeligibilityresponse_export_patient ON "coverageeligibilityresponse" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS detectedissue_export_patient ON "detectedissue" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS devicerequest_export_performer ON "devicerequest" USING gin (jsonb_path_query_array(resource, '$."performer"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS devicerequest_export_subject ON "devicerequest" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS deviceusestatement_export_subject ON "deviceusestatement" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS diagnosticreport_export_subject ON "diagnosticreport" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentmanifest_export_author ON "documentmanifest" USING gin (jsonb_path_query_array(resource, '$."author"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentmanifest_export_recipient ON "documentmanifest" USING gin (jsonb_path_query_array(resource, '$."recipient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentmanifest_export_subject ON "documentmanifest" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentreference_export_author ON "documentreference" USING gin (jsonb_path_query_array(resource, '$."author"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS documentreference_export_subject ON "documentreference" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS encounter_export_subject ON "encounter" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS enrollmentrequest_export_candidate ON "enrollmentrequest" USING gin (jsonb_path_query_array(resource, '$."candidate"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS episodeofcare_export_patient ON "episodeofcare" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS explanationofbenefit_export_patient ON "explanationofbenefit" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS explanationofbenefit_export_payee_party ON "explanationofbenefit" USING gin (jsonb_path_query_array(resource, '$."payee"."party"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS familymemberhistory_export_patient ON "familymemberhistory" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS flag_export_subject ON "flag" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS goal_export_subject ON "goal" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS group_export_member_entity ON "group" USING gin (jsonb_path_query_array(resource, '$."member"."entity"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS imagingstudy_export_subject ON "imagingstudy" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS immunization_export_patient ON "immunization" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS immunizationevaluation_export_patient ON "immunizationevaluation" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS immunizationrecommendation_export_patient ON "immunizationrecommendation" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS invoice_export_recipient ON "invoice" USING gin (jsonb_path_query_array(resource, '$."recipient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS invoice_export_subject ON "invoice" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS invoice_export_subject ON "invoice" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS list_export_source ON "list" USING gin (jsonb_path_query_array(resource, '$."source"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS list_export_subject ON "list" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS measurereport_export_subject ON "measurereport" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS media_export_subject ON "media" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationadministration_export_performer_actor ON "medicationadministration" USING gin (jsonb_path_query_array(resource, '$."performer"."actor"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationadministration_export_subject ON "medicationadministration" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationadministration_export_subject ON "medicationadministration" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_export_receiver ON "medicationdispense" USING gin (jsonb_path_query_array(resource, '$."receiver"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_export_subject ON "medicationdispense" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationdispense_export_subject ON "medicationdispense" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationrequest_export_subject ON "medicationrequest" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS medicationstatement_export_subject ON "medicationstatement" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS molecularsequence_export_patient ON "molecularsequence" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS nutritionorder_export_patient ON "nutritionorder" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS observation_export_performer ON "observation" USING gin (jsonb_path_query_array(resource, '$."performer"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS observation_export_subject ON "observation" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS person_export_link_target ON "person" USING gin (jsonb_path_query_array(resource, '$."link"."target"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS procedure_export_performer_actor ON "procedure" USING gin (jsonb_path_query_array(resource, '$."performer"."actor"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS procedure_export_subject ON "procedure" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS provenance_export_target ON "provenance" USING gin (jsonb_path_query_array(resource, '$."target"?(@."resourceType" == "Patient")?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS questionnaireresponse_export_author ON "questionnaireresponse" USING gin (jsonb_path_query_array(resource, '$."author"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS questionnaireresponse_export_subject ON "questionnaireresponse" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS relatedperson_export_patient ON "relatedperson" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS requestgroup_export_action_participant ON "requestgroup" USING gin (jsonb_path_query_array(resource, '$."action"."participant"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS requestgroup_export_subject ON "requestgroup" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS researchsubject_export_individual ON "researchsubject" USING gin (jsonb_path_query_array(resource, '$."individual"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS riskassessment_export_subject ON "riskassessment" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS schedule_export_actor ON "schedule" USING gin (jsonb_path_query_array(resource, '$."actor"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS servicerequest_export_performer ON "servicerequest" USING gin (jsonb_path_query_array(resource, '$."performer"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS servicerequest_export_subject ON "servicerequest" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS specimen_export_subject ON "specimen" USING gin (jsonb_path_query_array(resource, '$."subject"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS supplydelivery_export_patient ON "supplydelivery" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS supplyrequest_export_deliverto ON "supplyrequest" USING gin (jsonb_path_query_array(resource, '$."deliverTo"?(@."resourceType" == "Patient")."id"'::jsonpath));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS visionprescription_export_patient ON "visionprescription" USING gin (jsonb_path_query_array(resource, '$."patient"?(@."resourceType" == "Patient")."id"'::jsonpath));
-```
-
-After building, run `ANALYZE` on each table that got an index.
 
 ## See also
 
