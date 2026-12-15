@@ -31,7 +31,7 @@
     * [Backend Services](fhir-app-portal/backend-services.md)
   * [Admin Portal](fhir-app-portal/admin-portal.md)
     * [MPF Publications](fhir-app-portal/mpf-publications.md)
-    * [Set up data sharing](fhir-app-portal/consent-settings.md)
+    * [Data sharing settings](fhir-app-portal/consent-settings.md)
     * [Consent Reviews](fhir-app-portal/consent-reviews.md)
   * [Member Portal](fhir-app-portal/member-portal/README.md)
     * [FHIR App Gallery](fhir-app-portal/member-portal/fhir-app-gallery.md)

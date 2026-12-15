@@ -1,33 +1,28 @@
 ---
 description: >-
-  Set your health plan, the Payer-to-Payer permission end date and the
-  sensitive-records option in the Admin Portal, and add the health plans
-  members can pick on the Payer-to-Payer form.
+  Choose your health plan and the Payer-to-Payer end date in the Admin
+  Portal, and add the health plans members can pick on the Payer-to-Payer
+  form.
 ---
 
-# Set up data sharing
+# Data sharing settings
 
-Members can't save Provider Access or Payer-to-Payer choices on the member portal's **Data sharing** page (see [Consent Panel](member-portal/consent-panel.md)) until you set your health plan and a Payer-to-Payer permission end date.
+The **Data sharing** menu in the Admin Portal holds the settings members need before they can record their data sharing choices on the member portal (see [Consent Panel](member-portal/consent-panel.md)). Until you choose your health plan and set the Payer-to-Payer end date, members can see their choices but can't change them.
 
-Before you start:
-
-- The deployment lets members change their choices online, that is, it runs in read-write capture mode. See [What the deployment decides](#what-the-deployment-decides).
-- If your plan's `Organization` isn't in Payerbox yet, have its National Association of Insurance Commissioners (NAIC) company code or its Taxpayer Identification Number (TIN) at hand.
-
-## Set your plan and the end date
+## Choose your health plan and the end date
 
 {% stepper %}
 {% step %}
 In the Admin Portal, open **Data sharing → Consent**.
 {% endstep %}
 {% step %}
-Under **Your health plan**, type the plan's name.
+Under **Your health plan**, type your plan's name.
 {% endstep %}
 {% step %}
-Pick the plan from the list. If the list says *No health plan is named like this.*, [add your plan](#add-your-plan).
+Pick your plan from the list. If it isn't there, see [If your plan is missing from the list](#if-your-plan-is-missing-from-the-list).
 {% endstep %}
 {% step %}
-In **Permission lasts until**, set the end date.
+In **Permission lasts until**, set the date.
 {% endstep %}
 {% step %}
 Select or clear **Let members exclude sensitive records**.
@@ -37,47 +32,47 @@ Click **Save**.
 {% endstep %}
 {% endstepper %}
 
-| Setting | What it controls | Rules |
+| Setting | What it does | What to know |
 |---|---|---|
-| **Your health plan** | The `Organization` named as the plan on every choice members record. | Members' saves fail unless the record declares the HRex Organization profile: see [Referenced records](../api-reference/resources/consent.md#referenced-records). A plan you add on this tab declares it. To pick another plan, click **Change**. |
-| **Permission lasts until** | The end date of every Payer-to-Payer permission members give. | A new date applies only to permissions given after the save. When the date passes, members can't save choices until you set a new one. |
-| **Let members exclude sensitive records** | Whether members can limit a Payer-to-Payer permission to non-sensitive information. | On by default. A member who picks it receives no records from other plans: see [Payer-to-Payer permission](member-portal/consent-panel.md#payer-to-payer-permission). |
+| **Your health plan** | Every choice a member records names this plan as the plan that holds the record. | If members can't save their choices after you pick a plan that your data team loaded, ask the team to check the plan's record against [Referenced records](../api-reference/resources/consent.md#referenced-records). To pick another plan, click **Change**. |
+| **Permission lasts until** | Each Payer-to-Payer permission a member gives ends on this date. | A new date counts only for permissions given after you save it. When the date passes, members can't save choices until you set a new one. |
+| **Let members exclude sensitive records** | Lets a member ask other plans for their non-sensitive records only. | On by default. A member who picks this gets no records from other plans. See [Payer-to-Payer permission](member-portal/consent-panel.md#payer-to-payer-permission). |
 
-### Add your plan
+### If your plan is missing from the list
 
 {% hint style="warning" %}
-Adding the plan saves it at once and reloads the saved end date and sensitive-records option. Save other changes on the tab first, or you lose them.
+Adding your plan saves it right away and undoes any other unsaved changes on the tab. Save them first.
 {% endhint %}
 
 {% stepper %}
 {% step %}
-Click **Add your plan** under the picker.
+Click **Add your plan**.
 {% endstep %}
 {% step %}
 Enter the **Plan name**.
 {% endstep %}
 {% step %}
-Enter the **NAIC company code** (five digits) or the **TIN** (nine digits, `XX-XXXXXXX`, with or without the hyphen). One code is enough.
+Enter your plan's National Association of Insurance Commissioners (NAIC) code in **NAIC company code**, or its Taxpayer Identification Number (TIN) in **TIN**. One is enough. The NAIC code has five digits and is listed in the NAIC Consumer Information Source. The TIN is your plan's federal tax ID: nine digits, `XX-XXXXXXX`.
 {% endstep %}
 {% step %}
 Click **Add and use this plan**.
 {% endstep %}
 {% endstepper %}
 
-Payerbox creates the plan's `Organization`, saves it as your plan and shows *Example Health Plan is now your plan*.
+The page shows *Example Health Plan is now your plan*.
 
-If an `Organization` already carries the code, Payerbox creates nothing, and the form names that plan. If the form offers **Use Example Health Plan as your plan**, click it, then click **Save**.
+If another record already has that code, nothing is created. If the form offers **Use Example Health Plan as your plan**, click it, then click **Save**.
 
-### Check the result
+### Check that it worked
 
-After **Save**, the page shows *Settings saved*, and the note *Members cannot record choices yet: …* at the top of the card is gone. Payerbox applies the settings to the next choice a member saves. No restart is needed.
+After **Save**, the page shows *Settings saved*, and the note *Members cannot record choices yet* at the top of the tab disappears. Members can save their choices right away. Nothing needs a restart.
 
-## Add a plan members can pick
+## Add the plans members can pick
 
-On the Payer-to-Payer form, members pick a previous or concurrent health plan only from this list. Your own plan is never offered. While the list is empty, members can't name a plan.
+On the Payer-to-Payer form, members choose their previous or other current health plan only from this list. Your own plan is never in it. While the list is empty, members can't name a plan, so add every plan your members might name.
 
 {% hint style="warning" %}
-The Admin Portal can't edit or remove a plan after you add it. Check the name and the codes before you click **Add health plan**.
+You can't edit or remove a plan after you add it. Check the name and the codes before you click **Add health plan**.
 {% endhint %}
 
 {% stepper %}
@@ -88,47 +83,43 @@ In the Admin Portal, open **Data sharing → Payer-to-Payer plans**.
 Under **Add a health plan**, enter the **Plan name**.
 {% endstep %}
 {% step %}
-Enter the **NAIC company code** or the **TIN**. One code is enough.
+Enter the **NAIC company code** or the **TIN**. One is enough.
 {% endstep %}
 {% step %}
-Wait for the hint under each code you entered (see the table below).
+Wait for the hint under the code.
 {% endstep %}
 {% step %}
 Click **Add health plan**.
 {% endstep %}
 {% endstepper %}
 
-| Hint under the code | Meaning |
+| Hint under the code | What it means |
 |---|---|
-| *This NAIC code is not registered as a previous payer yet.* (or *This TIN …*) | The code is free. |
-| *Already registered as Example Health Plan.* | A plan in this list carries the code. **Add health plan** creates nothing. |
-| *Checking…* | The check isn't done. If you click **Add health plan** before it is, the page says *Still checking the code. Try again in a moment.* |
+| *This NAIC code is not registered as a previous payer yet.* (or *This TIN …*) | The code is free. You can add the plan. |
+| *Already registered as Example Health Plan.* | The plan is already in the list. Don't add it again. |
+| *Checking…* | Wait for the check to finish. |
 
-After **Add health plan**, the page shows *Added Example Health Plan*, and the plan appears in the list with its codes, for example *NAIC 12345 · TIN 12-3456789*.
+The page shows *Added Example Health Plan*, and the plan appears in the list.
 
-## What the deployment decides
+## If a tab or field is missing
 
-Two things are set when Payerbox is deployed, not on these tabs. **How this deployment is set up**, at the bottom of the **Consent** tab, shows both.
+The team that runs your Payerbox deployment decides whether members can change their choices online and whether authorized representatives can act for members. **How this deployment is set up**, at the bottom of the **Consent** tab, shows what they chose.
 
-**Capture mode**
-
-| Mode | Members | Admin Portal |
+| What you see | Why | What to do |
 |---|---|---|
-| **read-write** | Change their choices online. | The **Consent** and **Payer-to-Payer plans** tabs, and the **Data sharing** card on Member Details. |
-| **read-only** | See their choices but can't change them online. | The **Consent** tab with the Payer-to-Payer settings turned off, and the **Data sharing** card. No **Payer-to-Payer plans** tab. |
-| **off** | No **Data sharing** page. | No **Consent** or **Payer-to-Payer plans** tab, and no **Data sharing** card. |
+| No **Payer-to-Payer plans** tab. **Permission lasts until** and **Let members exclude sensitive records** are greyed out. | Members can only view their choices online, and Member Services records changes (read-only capture mode). | Set only **Your health plan**. If members should change their choices online, ask the team that runs your deployment. |
+| No **Consent** tab under **Data sharing**. | Data sharing choices are turned off: members have no **Data sharing** page (capture mode off). | Ask the team that runs your deployment. |
+| *Authorized representatives: not offered* in **How this deployment is set up**. | Members can't name a representative to act for them. See [Authorized representatives](member-portal/consent-panel.md#authorized-representatives). | Ask the team that runs your deployment, if your staff will check the documents that representatives upload. |
 
-An operator sets the mode with the member consent access policies when Payerbox is deployed. Payerbox picks up a change within a minute.
-
-**Authorized representatives**: whether a representative can act for a member. See [Authorized representatives](member-portal/consent-panel.md#authorized-representatives).
+After the team makes a change, reload the page a minute later to see it.
 
 {% hint style="warning" %}
-Before representatives are turned off, approve or reject the pending choices in [Consent Reviews](consent-reviews.md). While representatives are off, pending choices can't be reviewed and never take effect.
+Before the team turns representatives off, approve or reject the pending choices in [Consent Reviews](consent-reviews.md). While representatives are off, those choices can't be reviewed and never take effect.
 {% endhint %}
 
 ## Audit
 
-Each change writes an audit event with the administrator who made it. The events appear in the Admin Portal's **Audit logs**.
+**Audit logs** in the Admin Portal record each change with the administrator who made it:
 
 | Action | Audit event |
 |---|---|
