@@ -26,7 +26,7 @@ The `guidingcare` connector is scheduled for deprecation. See [Choosing a connec
 <tr><th>Element</th><th>Card.</th><th>Type</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>connector</code></td><td>1..1</td><td>code</td><td><code>guidingcare</code> or <code>pas-passthrough</code>. Any other value invalidates the config</td></tr>
+<tr><td><code>connector</code></td><td>1..1</td><td>code</td><td><code>guidingcare</code> or <code>pas-passthrough</code>. Any other value is <a href="#refused-when-written">refused when the config is written</a></td></tr>
 <tr><td><code>services.conceptMap</code></td><td>1..1</td><td>string</td><td>Canonical URL of the plan's service-code &rarr; reviewer <code>ConceptMap</code>, resolved by <code>url</code> and never by id</td></tr>
 <tr><td><code>services.code</code></td><td>1..1</td><td>string</td><td>The target code that names this UM system in that map</td></tr>
 <tr><td><code>insurer.reference</code></td><td>0..1</td><td>string</td><td>Organization reference matched against <code>Claim.insurer</code></td></tr>
@@ -75,7 +75,7 @@ One `ConceptMap` per plan, shared by every UM system the plan delegates to: each
 - **Procedure and revenue codes are separate pools.** Revenue codes (`Claim.item.revenue`) are looked up in the revenue groups, procedure codes (`Claim.item.productOrService`, and the service codings of CRD orders) in the others. A map with no revenue group is never routed by a revenue code, and a four-digit revenue code never matches a procedure code that reads the same.
 - **Revenue codes are normalised to four NUBC digits** on both sides, so `124`, `0124` and `00124` are one code. Procedure codes are matched as written.
 - **Every coding takes part.** All codings of a claim line or an order are looked up, exactly matched `(system, code)` first across every group, then by bare code. A code two groups send to two reviewers is a contradiction in the map: requests touching it are refused, every other code of the map keeps working.
-- Targets with equivalence `unmatched` or `disjoint` are ignored.
+- Targets with equivalence `unmatched` or `disjoint` are ignored, and so is a target with a `dependsOn` on anything but [a diagnosis](#a-reviewer-that-depends-on-the-diagnosis).
 - A request whose lines or orders belong to **different** reviewers is refused with a `business-rule` outcome asking for them to be submitted separately. A follow-up (`update`, `cancel`, an attachment) is not re-routed: it inherits the reviewer of the authorization it changes, so editing the map never splits an authorization in flight.
 
 ## Endpoint and delivery policy
@@ -345,6 +345,67 @@ This UM system is reached by the service codes that name `payer-1-um` in the pla
 {% endtab %}
 {% endtabs %}
 
+### A reviewer that depends on the diagnosis
+
+One service can belong to one reviewer with a diagnosis and to another without it: a drug the plan reviews itself, and a UM system reviews when it is requested for cancer. The map says so on the target, with `dependsOn`:
+
+```json
+{
+  "code": "J9000",
+  "target": [
+    { "code": "payer-1-self", "equivalence": "equivalent" },
+    {
+      "code": "payer-1-um",
+      "equivalence": "equivalent",
+      "dependsOn": [
+        {
+          "property": "http://health-samurai.io/fhir/prior-auth/route-property/diagnosis",
+          "value": "http://payer-1.example.org/ValueSet/oncology-diagnoses"
+        }
+      ]
+    }
+  ]
+}
+```
+
+<table>
+<colgroup>
+<col style="width: 30%"><col style="width: 70%">
+</colgroup>
+<thead>
+<tr><th><code>dependsOn</code></th><th>Means</th></tr>
+</thead>
+<tbody>
+<tr><td><code>property</code></td><td>Always <code>http://health-samurai.io/fhir/prior-auth/route-property/diagnosis</code></td></tr>
+<tr><td><code>system</code> and <code>value</code></td><td>One diagnosis: the code system (<code>http://hl7.org/fhir/sid/icd-10-cm</code>) and the code</td></tr>
+<tr><td><code>value</code> alone</td><td>A list of diagnoses: the canonical URL of a <code>ValueSet</code> in the plan's Aidbox. Any diagnosis of the set satisfies it</td></tr>
+</tbody>
+</table>
+
+- **The target for a diagnosis wins** over the target without `dependsOn`, when the request carries the diagnosis. Several `dependsOn` on one target all have to hold.
+- **A code with targets for a diagnosis also needs one target without `dependsOn`**: the reviewer of a request with another diagnosis, or with none. Without it, requests for that code are refused; the rest of the map keeps working.
+- **Two targets that hold for one request must name the same reviewer.** Otherwise that request is refused.
+- **An ICD-10-CM code is compared without its dot and without regard to case**, so `C50.911` and `C50911` are one diagnosis.
+- **A `ValueSet` has to list its codes itself**, in `compose.include.concept` or in an expansion. One defined by a filter, by a whole code system or by another `ValueSet` is not expanded. A set that is missing or cannot be listed refuses the requests for that code. The set is read together with the map, so an edit takes effect within the map's refresh interval.
+
+Where the diagnosis of a request is read:
+
+<table>
+<colgroup>
+<col style="width: 20%"><col style="width: 80%">
+</colgroup>
+<thead>
+<tr><th>Step</th><th>The diagnosis</th></tr>
+</thead>
+<tbody>
+<tr><td>PAS</td><td><code>Claim.diagnosis</code>: the entries a line names in <code>diagnosisSequence</code>, or all of them for a line that names none</td></tr>
+<tr><td>CRD</td><td>The order's <code>reasonCode</code>, and the <code>Condition</code> its <code>reasonReference</code> names when the hook brought it, in its context or its prefetch</td></tr>
+<tr><td>DTR</td><td>The order's <code>reasonCode</code>, and the <code>Condition</code> its <code>reasonReference</code> names when an earlier CRD hook stored it</td></tr>
+</tbody>
+</table>
+
+An order or a line with no diagnosis takes the target without `dependsOn`. A PAS update that changes only the diagnosis of a line is checked like one that changes its code: if the line would now belong to another reviewer, the update is refused.
+
 ## Readiness
 
 Each config is `ready`, `stale` or `invalid`. A config that was never valid in the running service is `invalid` and excluded from routing on every step, CRD and DTR included: its payer's submissions are stored and returned as `queued`, but never delivered. A config that was valid and is edited into an invalid one is `stale` instead: the edit does not take effect, the last valid version keeps serving on every step, and `gaps` names what is wrong with the stored one. A restart drops a stale config from routing. Check `GET /health`:
@@ -368,7 +429,45 @@ Each config is `ready`, `stale` or `invalid`. A config that was never valid in t
 
 `degraded` is `true` when any config is `stale` or `invalid`, or when the configs cannot be read from Aidbox (`readFailing`; the service then keeps the configs of its last successful read and does not see edits). `ok` stays `true`. The configs are read about once a minute, so `readFailing` can lag an outage by up to a minute either way. A service that starts while the read fails has no earlier read to keep: `tenants` is empty and every request is the payer's own until a read works.
 
-In the table below a gap makes a config `invalid` when it was never valid in the running service, and `stale` when it was.
+### Refused when written
+
+Some mistakes never reach the registry: Aidbox refuses the write with `422` and an `OperationOutcome` (`constraint-error`) that names the rule. This holds for every way of writing the resource: a create, an update, a patch, an entry of a transaction.
+
+A value outside its list:
+
+<table>
+<colgroup>
+<col style="width: 40%"><col style="width: 60%">
+</colgroup>
+<thead>
+<tr><th>Element</th><th>Values</th></tr>
+</thead>
+<tbody>
+<tr><td><code>connector</code></td><td><code>guidingcare</code>, <code>pas-passthrough</code></td></tr>
+<tr><td><code>endpoint.auth.type</code></td><td><code>oauth2-client-credentials</code>, <code>api-key</code>, <code>none</code></td></tr>
+<tr><td><code>steps.crd.mode</code></td><td><code>proxy</code>, <code>static</code>, <code>none</code></td></tr>
+<tr><td><code>steps.dtr.mode</code></td><td><code>proxy</code>, <code>payer</code></td></tr>
+<tr><td><code>steps.pas.decision</code></td><td><code>subscription</code>, <code>inquire</code></td></tr>
+<tr><td><code>steps.pas.accepts</code></td><td><code>update</code>, <code>cancel</code>, <code>attachment</code>, <code>none</code></td></tr>
+</tbody>
+</table>
+
+The values are matched as written: `Proxy` and `none ` (with a space) are outside the list. For a list the `OperationOutcome` names the element, for example `UMTenantConfig.steps.pas.accepts[1]`.
+
+A step named without what it needs:
+
+- `steps.crd.mode` `proxy` without `crd.baseUrl`, or `static` without `crd.questionnaire`;
+- `steps.dtr.mode` `proxy` without `dtr.baseUrl`;
+- `steps.pas.decision` `subscription` without `notification.clientId`;
+- `steps.pas.accepts` with `none` beside another operation.
+
+For these the `OperationOutcome` names the rule in `diagnostics`, for example `steps.dtr.mode proxy needs dtr.baseUrl`.
+
+The check is made on the write alone. A config Aidbox already holds is read and served as it is, whatever it contains, and is judged by the registry as described below. A script that writes the same config again at every rollout fails on a config that breaks a rule.
+
+### What the registry finds
+
+In the table below a gap makes a config `invalid` when it was never valid in the running service, and `stale` when it was. A condition that Aidbox refuses when the config is written is listed too: it can still be found in a config Aidbox already held.
 
 <table>
 <colgroup>
@@ -378,14 +477,15 @@ In the table below a gap makes a config `invalid` when it was never valid in the
 <tr><th>Condition</th><th>Effect</th></tr>
 </thead>
 <tbody>
-<tr><td><code>connector</code> unknown</td><td>Gap — invalid</td></tr>
-<tr><td><code>insurerReference</code> blank</td><td>Gap — invalid</td></tr>
 <tr><td>Environment variable named by <code>clientSecretEnv</code>, <code>valueEnv</code> or a header <code>valueEnv</code> not set</td><td>Gap — invalid</td></tr>
-<tr><td><code>oauth2-client-credentials</code> with neither <code>clientId</code> nor <code>clientIdEnv</code></td><td>Gap — invalid</td></tr>
 <tr><td>Referenced <code>ConceptMap</code> missing or not compilable</td><td>Gap — invalid</td></tr>
+<tr><td><code>steps.pas.accepts</code> naming an operation the connector cannot carry</td><td>Gap — invalid</td></tr>
+<tr><td><code>insurerReference</code> blank</td><td>Gap — invalid</td></tr>
+<tr><td><code>oauth2-client-credentials</code> with neither <code>clientId</code> nor <code>clientIdEnv</code></td><td>Gap — invalid</td></tr>
+<tr><td><code>connector</code> unknown</td><td>Gap — invalid</td></tr>
 <tr><td>A <code>steps</code> mode outside its list; <code>proxy</code> without the leg's <code>baseUrl</code>; <code>static</code> without <code>crd.questionnaire</code></td><td>Gap — invalid</td></tr>
 <tr><td><code>steps.pas.decision</code> <code>subscription</code> without <code>notification.clientId</code></td><td>Gap — invalid: nothing could deliver the decision</td></tr>
-<tr><td><code>steps.pas.accepts</code> naming an operation the connector cannot carry, or <code>none</code> beside another value</td><td>Gap — invalid</td></tr>
+<tr><td><code>steps.pas.accepts</code> with <code>none</code> beside another value</td><td>Gap — invalid</td></tr>
 <tr><td><code>services</code> present without <code>services.code</code></td><td>Warning — config stays ready, but nothing is routed to it by service code</td></tr>
 <tr><td><code>services.conceptMap</code> not readable</td><td>Warning — config stays ready; routing by code starts working once the map is there</td></tr>
 <tr><td><code>defaults.authRequester</code> absent</td><td>Warning — config stays ready; delivery fails unless the request supplies the value</td></tr>

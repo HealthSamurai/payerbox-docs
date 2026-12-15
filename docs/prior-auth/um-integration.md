@@ -24,7 +24,7 @@ A plan may delegate part of its utilization management rather than all of it: on
 
 One rule answers that question for all three steps, from the request itself — the service codings of its claim lines or orders, or the questionnaire canonical it names:
 
-1. **The service codes.** Each `UMTenantConfig` names the plan's route map (`services.conceptMap`) and its own code in it (`services.code`). The codes that resolve to that code are the services it reviews. Claim lines are read on both `item.productOrService` and `item.revenue`, each in its own pool of groups.
+1. **The service codes.** Each `UMTenantConfig` names the plan's route map (`services.conceptMap`) and its own code in it (`services.code`). The codes that resolve to that code are the services it reviews. Claim lines are read on both `item.productOrService` and `item.revenue`, each in its own pool of groups. A map can send one code to different reviewers [depending on the diagnosis](../api-reference/configuration-resources/um-tenant-config.md#a-reviewer-that-depends-on-the-diagnosis) the service is requested for.
 2. **The insurer.** A request no code answers falls back to matching `Claim.insurer`, as before.
 3. **The plan itself.** A request neither answers is reviewed locally: stored and returned `queued`, with no UM leg.
 
@@ -138,6 +138,56 @@ A notification kept for review is a `DocumentReference` whose attachment is the 
 
 To list them: `GET /fhir/DocumentReference?_tag=urn:prior-auth:um|refused-notification`. Where the notification named one, the UM system's authorization id is on `identifier` with system `urn:prior-auth:um:pre-auth-ref`.
 
+### Requests for documentation
+
+A pended decision comes with `CommunicationRequest` resources in the same PAS response `Bundle`: what the reviewer asks the provider for. Payerbox stores each of them based on the request's `Claim` (`basedOn`) and lists them in `ClaimResponse.communicationRequest`, which is where the provider's DTR client finds them.
+
+- **They are written together with the decision or not at all.** A `CommunicationRequest` the store refuses refuses the whole notification (`422`, kept as `refused-notification`): a pend the provider cannot act on is not recorded as a pend.
+- **Two things UM systems send are removed first**, because validation refuses them: a `contentModifier` extension on a payload that repeats the payload's own code, and the `display` of a coding under `https://codesystem.x12.org/`. The code and the identifiers of the request are never changed. A NUL character and an empty array or object are removed as they are from a decision.
+- **The id is the reviewer's when it is a FHIR id.** One that is not (a space, a slash, more than 64 characters) is replaced by an id derived from the `Claim` and the reviewer's id, so the same request keeps one id however many times it is sent; the reviewer's own id stays on the resource as an identifier with system `urn:prior-auth:um:reviewer-request-id`. A request sent without an id gets one derived from its content.
+
+### Answers carried by another service
+
+A plan may deliver its requests to UM systems through a service of its own, such as an integration engine, and have that service bring the answers back. One Aidbox Client then stands for several UM systems, so it cannot be the `notification.clientId` of each. Name it once, in the environment of the Prior Auth service:
+
+```
+UM_NOTIFICATION_RELAY_CLIENT=integration-engine
+```
+
+With the variable set, two operations are served for that client and for no other (`403`). Unset, neither exists. The client needs an `AccessPolicy` that admits it to both paths, for example a `matcho` policy with `uri: "#^/webhooks/pas-status/[^/]+(/failure)?$"`.
+
+**`POST /webhooks/pas-status/{id}`** takes the same notification `Bundle` as above, for the UM system whose `UMTenantConfig` id is in the path. It is applied the same way, with three differences:
+
+- the request is the `Claim` named by `ClaimResponse.request`, and nothing else is tried: the service knows the `Claim` it delivered;
+- an `{id}` that is not a ready config is `404`;
+- a `Claim` that is not there is `422`, with the notification kept as `unmatched-notification`. Sent again, it replaces its kept copy.
+
+**`POST /webhooks/pas-status/{id}/failure`** reports a request that got no answer. The body is a `Parameters` resource:
+
+<table>
+<colgroup>
+<col style="width: 20%"><col style="width: 20%"><col style="width: 60%">
+</colgroup>
+<thead>
+<tr><th>Parameter</th><th>Type</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td><code>claim</code></td><td>Reference</td><td>The <code>Claim</code> of the request</td></tr>
+<tr><td><code>kind</code></td><td>code</td><td><code>refused</code>: the UM system answered the request with a refusal. <code>undelivered</code>: the request could not be delivered</td></tr>
+<tr><td><code>text</code></td><td>string</td><td>What the provider is told. Kept to 1000 characters</td></tr>
+</tbody>
+</table>
+
+Payerbox writes it to `ClaimResponse.error` as it writes [a failed delivery of its own](#what-the-provider-sees-when-delivery-fails): `refused` as X12 `33` with `um-rejected`, `undelivered` as X12 `80` with `um-delivery`. The `text` is written as sent, without the `<UM system> answered` attribution. `undelivered` is not written beside a decision already recorded for that same request, and a report for a request a later one has replaced is dropped; both are answered `200`.
+
+| Status | Meaning | Send again? |
+|---|---|---|
+| `200` | Recorded, or there was nothing to write | No |
+| `409` | Another write to the same `ClaimResponse` was in progress | Yes |
+| `422` | The body is not a report; or the `Claim` is not there or has no `ClaimResponse`; or the store refused the error | No, not unchanged |
+| `503` | The error could not be written for a reason that may pass | Yes |
+| `403`, `404` | Another client; an `{id}` that is not a ready config | No |
+
 ## CRD and DTR for delegated services
 
 Both legs are plain FHIR relays over the same channel as PAS — the same `endpoint.auth`, headers and timeouts — and both fall back to the plan when the UM system has no endpoint of its own.
@@ -145,6 +195,8 @@ Both legs are plain FHIR relays over the same channel as PAS — the same `endpo
 **CRD.** A hook's draft orders are split by reviewer. Each UM system with `crd.baseUrl` receives the hook narrowed to its own orders at `{crd.baseUrl}/cds-services/{hook}`, and its cards and `ext-coverage-information` system actions are returned to the EHR among the rest. A UM system with only `crd.questionnaire` has its orders answered locally: authorization needed, with that questionnaire canonical in the assertion, so the EHR launches DTR straight at the vendor's questionnaire. Orders nobody delegates go to the plan's [Decision Service](crd.md#decision-service) as before. An order whose own codings name two reviewers cannot be split and stops the hook.
 
 **DTR.** `/fhir/dtr/Questionnaire/$questionnaire-package`, `/fhir/dtr/Questionnaire/$next-question` and the `Questionnaire` / `ValueSet` searches are one entry for every questionnaire, whoever serves it: the reviewer follows from the canonical the request names (`dtr.canonicalPrefixes`) and then from its order codes. A UM system with `dtr.baseUrl` gets the call as it came; otherwise the plan's own Aidbox answers it, which is also what happens for a service nobody delegates. `/fhir/um/{id}/Questionnaire/...` addresses one reviewer explicitly.
+
+When the route map sends a service to a reviewer [for a diagnosis](../api-reference/configuration-resources/um-tenant-config.md#a-reviewer-that-depends-on-the-diagnosis), both steps read it from the order: its `reasonCode`, or the `Condition` its `reasonReference` names. CRD finds the `Condition` in the hook. A DTR call does not carry one, so it is read from what an earlier hook stored; if it cannot be read, the call is refused as a transient error, not answered for the wrong reviewer.
 
 A forwarded hook's resources are validated and stored by Payerbox before the split, as any hook's are. The DTR relay stores nothing: a questionnaire a UM system serves stays its own, and the QuestionnaireResponse comes back to Payerbox with the PAS submission.
 
@@ -159,7 +211,7 @@ A forwarded hook's resources are validated and stored by Payerbox before the spl
     "tenants": {
       "payer-1-um": { "status": "ready", "gaps": [], "warnings": [] },
       "payer-2-um": { "status": "invalid", "gaps": ["env UM_PAYER2_SECRET not set"], "warnings": [] },
-      "payer-3-um": { "status": "stale", "gaps": ["steps.crd.mode \"sideways\" is not one of none, proxy, static"], "warnings": [] }
+      "payer-3-um": { "status": "stale", "gaps": ["ConceptMap/um-payer3-pos not found"], "warnings": [] }
     },
     "readFailing": false,
     "degraded": true
@@ -170,7 +222,7 @@ A forwarded hook's resources are validated and stored by Payerbox before the spl
 Configs are re-read from Aidbox about once a minute, so a valid edit takes effect without a restart. What a config's `status` means:
 
 - `ready`: in use as stored.
-- `stale`: an edit left the config invalid while the service was running. The edit does not take effect: the last valid version keeps serving, and `gaps` says what is wrong with the stored one. Fix the config, or delete it to stop routing to that UM system. A restart drops a stale config from routing, since a new process has no earlier version.
+- `stale`: a config that was valid became invalid while the service was running: an edit that [Aidbox does not refuse](../api-reference/configuration-resources/um-tenant-config.md#refused-when-written), or a `ConceptMap` it names that went away. The edit does not take effect: the last valid version keeps serving, and `gaps` says what is wrong with the stored one. Fix the config, or delete it to stop routing to that UM system. A restart drops a stale config from routing, since a new process has no earlier version.
 - `invalid`: never valid in this process. The config is excluded from routing: its Claims are stored and returned as `queued`, undelivered.
 
 `readFailing` is `true` while the configs cannot be read from Aidbox. The service then keeps the configs of its last successful read, every one still showing its earlier status, and does not see edits until a read works again. A service that starts while the read fails has none to keep: every request is the payer's own until a read works. `degraded` is `true` when any config is `stale` or `invalid`, or when `readFailing` is. `ok` stays `true` in all of these; point a readiness probe at `degraded` if a broken config should hold a rollout.
