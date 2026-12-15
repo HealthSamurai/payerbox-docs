@@ -399,8 +399,8 @@ Where the diagnosis of a request is read:
 </thead>
 <tbody>
 <tr><td>PAS</td><td><code>Claim.diagnosis</code>: the entries a line names in <code>diagnosisSequence</code>, or all of them for a line that names none</td></tr>
-<tr><td>CRD</td><td>The order's <code>reasonCode</code>, and the <code>Condition</code> its <code>reasonReference</code> names when the hook brought it, in its context or its prefetch</td></tr>
-<tr><td>DTR</td><td>The order's <code>reasonCode</code>, and the <code>Condition</code> its <code>reasonReference</code> names when an earlier CRD hook stored it</td></tr>
+<tr><td>CRD</td><td>The order's <code>reasonCode</code>, and the <code>Condition</code> its <code>reasonReference</code> names: in the hook's context or prefetch, else among the resources Payerbox already holds, else fetched from the EHR's <code>fhirServer</code> when the hook names one</td></tr>
+<tr><td>DTR</td><td>The order's <code>reasonCode</code>, and the <code>Condition</code> its <code>reasonReference</code> names among the resources Payerbox already holds, which is where an earlier CRD hook left it</td></tr>
 </tbody>
 </table>
 
