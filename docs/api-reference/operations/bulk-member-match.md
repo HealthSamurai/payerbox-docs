@@ -617,7 +617,12 @@ Before matching, the entire request is validated. It is rejected with `422` if a
 
 A Provider Access opt-out on the matched Patient is not checked: it is the member's choice about sharing with providers, separate from the Payer-to-Payer permission the submitted Consent carries.
 
-**Consent actors.** The opt-in `$davinci-data-export` finds a Consent through its actors, so the interop app links them to local `Organization` resources before persisting. The IRCP actor that names the requesting payer is pointed at the requesting payer's `Organization/<id>`. Each `performer` actor is pointed at the one local `Organization` whose `identifier` has the same `system` and `value` as the actor's `reference.identifier`; a performer without an identifier is kept as is when its `Organization/<id>` exists locally. `identifier` and `display` stay, and the role code moves to `role.coding[0]`. If no performer resolves (for example, no local Organization carries the identifier, or more than one does), the member goes to `ConsentConstrainedMembers`.
+**Consent actors.** The opt-in `$davinci-data-export` finds a Consent through its actors. Before persisting the Consent, Payerbox links the actors to local `Organization` resources:
+
+- The actor with role `IRCP` (information recipient) that names the requesting payer points to the requesting payer's `Organization/<id>`.
+- Each `performer` actor points to the one local `Organization` whose `identifier` has the same `system` and `value` as the actor's `reference.identifier`. A performer without an identifier stays as submitted when its `Organization/<id>` exists locally.
+
+The actors keep `identifier` and `display`, and the role code moves to `role.coding[0]`. If no performer resolves (for example, no local `Organization` carries the identifier, or more than one does), Payerbox puts the member in `ConsentConstrainedMembers`.
 
 **Consent persistence.** For each remaining matched member the submitted `Consent` is upserted into Aidbox with a deterministic id (`SHA-1(payer-org-id|patient-id)`); `Consent.patient` is rewritten to the matched payer Patient and `Consent.organization` to the requesting payer's Organization (FHIR shape is `0..*`; today exactly one element is written). The persisted Consent is what the later `$davinci-data-export?exportType=payertopayer` query reads against. If persistence fails — including the case where the requesting payer's identifier has no `Organization` registered in the responding payer's Aidbox — the member is re-bucketed to `ConsentConstrainedMembers`.
 
