@@ -19,13 +19,19 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 **Provider Access**
 
 - When no members match, `$provider-member-match` returns a `MatchedMembers` Group with `quantity` set to `0`. See the [output example](api-reference/operations/provider-member-match.md#output-download).
-- After the request passes validation, Payerbox places a member in `NonMatchedMembers` if the treatment attestation is inactive, falls outside its validity period, or fails to identify both the member and the caller's organization. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
+- `$provider-member-match` rejects with `422` a request that does not follow the PDex 2.2.0 input profile, once Aidbox has the `pdex-provider-member-match-profiles` and `hrex-fixes` packages (the quickstart installs them). See [Provider member match profiles](api-reference/implementation-guides.md#provider-member-match-profiles).
+- After the request passes validation, Payerbox places a member in `NonMatchedMembers` if the treatment attestation has status `entered-in-error`, is outside its validity period, or does not name the member or the caller's organization. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
 
 **Payer-to-Payer and Provider Access**
 
 - For `$bulk-member-match` and `$provider-member-match`, submit the member's demographics and either the member ID on the Coverage or `Coverage.subscriberId`. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
 - Payerbox now updates the `Group` only after a successful export. For each member included in the export, it records the transmission timestamp and the resource types selected for export. See [Export tracking](api-reference/operations/davinci-data-export.md#export-tracking).
-- The Interop APIs now support the [`X-Original-URI` request header](run-payerbox/deploy.md#routing-and-tls).
+- If your reverse proxy strips a path prefix, set `X-Original-URI` so the Interop APIs keep that prefix in status URLs. See [Routing and TLS](run-payerbox/deploy.md#routing-and-tls).
+- After you upgrade Interop to `2611`, delete any `AccessPolicy` you created for a B2B client: the Interop app now grants B2B clients the access they need. See [Access for B2B clients](api-reference/authentication.md#access-for-b2b-clients).
+
+**Patient Access**
+
+- After you upgrade Aidbox to `2611`, turn on the SMART patient compartment so apps with `patient/` scopes cannot read member lists or the access log. See [SMART patient compartment](run-payerbox/deploy.md#smart-patient-compartment).
 
 ### Prior Auth (ePA) APIs [`2611`](https://hub.docker.com/r/healthsamurai/prior-auth)
 
@@ -46,17 +52,13 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 
 **Admin Portal**
 
-- The Admin Portal home page now shows **Needs your attention**, **Find a member**, and **Recent changes**.
+- New Admin Portal home page: apps awaiting review, incomplete consent settings, member search, and recent audit log entries.
 - The **Organization** tabs moved to **Settings**, **Members**, **Data sharing**, and **Audit logs**. The **Organization** menu item was removed.
 - The portal shows its built-in API documentation by default. To use your own documentation, set **Settings → Portal Settings → API Documentation URL**.
 
 **Member consent**
 
-- Consent settings moved to **Data sharing → Consent** and **Data sharing → Payer-to-Payer plans**. See [Consent Settings](fhir-app-portal/consent-settings.md).
-
-**SMART on FHIR access**
-
-- The SMART patient compartment is off by default. To enable it, first upgrade both the admin and developer Aidbox instances to `2611` or later and load the updated init bundles on both. Then set `BOX_SECURITY_SMART_PATIENT_COMPARTMENT` on both instances as described in [SMART patient compartment](run-payerbox/deploy.md#smart-patient-compartment).
+- Consent settings moved from **Settings → Consent** to **Data sharing → Consent** and **Data sharing → Payer-to-Payer plans**. See [Consent Settings](fhir-app-portal/consent-settings.md).
 
 ## October 2026 (`2610`)
 

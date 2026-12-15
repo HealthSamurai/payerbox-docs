@@ -70,7 +70,10 @@ Customers who need to support an alternate IG version for a specific use case ca
 
 ### Provider member match profiles
 
-PDex STU 2.1.0 does not define [`$provider-member-match`](operations/provider-member-match.md): the operation and its profiles first appear in STU 2.2.0. Payerbox stays on PDex 2.1.0 and loads only the 2.2.0 artifacts the operation uses, as a separate package, `pdex-provider-member-match-profiles`. The Aidbox init bundle installs it next to the profile fix packages.
+PDex STU 2.1.0 does not define [`$provider-member-match`](operations/provider-member-match.md): the operation and its profiles first appear in STU 2.2.0. Payerbox stays on PDex 2.1.0 and loads only the 2.2.0 artifacts the operation uses, as a separate package, `pdex-provider-member-match-profiles`. The quickstart init bundle installs it together with the `hrex-fixes` package. If you deploy with your own init bundle, add both packages to it:
+
+- `https://storage.googleapis.com/payerbox-public/pdex-provider-member-match-profiles-package.tar.gz`
+- `https://storage.googleapis.com/payerbox-public/hrex-fixes-package.tar.gz`
 
 | Profile | Used for |
 |---|---|
