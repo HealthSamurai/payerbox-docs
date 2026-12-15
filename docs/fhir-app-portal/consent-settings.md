@@ -11,8 +11,6 @@ The **Data sharing** menu of the Admin Portal holds two tabs for the Consent Pan
 
 Open **Data sharing → Consent** (`/dashboard/data-sharing/consent`). The tab is shown only on deployments that enable the Consent Panel. It is written for the plan's administrator: plans are shown by name, and no record ids, profile names or deployment variables appear on it.
 
-The **Data sharing** menu item, like the member's Data sharing page, exists on single-organization deployments only. A multi-organization deployment has no Consent or Payer-to-Payer plans tab in the Admin Portal.
-
 ![Data sharing → Consent, the Member data sharing card: Your health plan set to Example Health Plan with Change, Permission lasts until December 31, 2027, and Let members exclude sensitive records ticked](../../assets/fhir-app-portal/consent/admin-consent-settings-v3.avif)
 
 ## Member data sharing
