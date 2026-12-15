@@ -102,7 +102,7 @@ previous_coverages.csv Data template with example rows
 | `last_updated` | Yes | datetime this row last changed in your system | `2026-11-03T14:22:00-05:00` |
 | `is_deleted` | If retracting | `true` retracts this row | |
 
-`relationship` is required by HRex Coverage and only the member can supply it. `member_id` becomes both `subscriberId` and the `MB` identifier. `coverage_kind` becomes `status`: `cancelled` for a previous plan, `active` for a concurrent one. The plan becomes `payor`: the Organization of a plan registered in [Consent Settings](../../fhir-app-portal/consent-settings.md#other-health-plans-members-can-pick) when `payer_id` or `payer_name` identifies one, otherwise an HRex Organization named `payer_name` and numbered by `record_id`; the same Organization is the opt-in's `source` actor. No coverage dates: the match runs on demographics and identifiers. The member's Patient must declare the HRex Patient Demographics profile, which `beneficiary` requires.
+`relationship` is required by HRex Coverage and only the member can supply it. `member_id` becomes both `subscriberId` and the `MB` identifier. `coverage_kind` becomes `status`: `cancelled` for a previous plan, `active` for a concurrent one. The plan becomes `payor`: the Organization of a plan registered on the [Payer-to-Payer plans tab](../../fhir-app-portal/consent-settings.md#add-a-plan-members-can-pick) when `payer_id` or `payer_name` identifies one, otherwise an HRex Organization named `payer_name` and numbered by `record_id`; the same Organization is the opt-in's `source` actor. No coverage dates: the match runs on demographics and identifiers. The member's Patient must declare the HRex Patient Demographics profile, which `beneficiary` requires.
 
 ## consent_documents
 

@@ -446,7 +446,7 @@ In a batch, an entry's failure comes in its own `response.status`, and the bundl
 
 - The profile canonicals carry no version. Aidbox validates against the versions the deployment has loaded: PDex 2.1.0 and its HRex dependencies.
 - A record carries its PDex or HRex profile only while `active`. A representative's draft has none until it is approved, and retired or rejected records lose it.
-- The member portal shows only Consents with scope `patient-privacy` that are either profiled or carry one of the two PDex API purposes, for the plan organization set in [Consent Settings](../../fhir-app-portal/consent-settings.md) or for none.
+- The member portal shows only Consents with scope `patient-privacy` that are either profiled or carry one of the two PDex API purposes, for the plan organization set on the [Consent tab](../../fhir-app-portal/consent-settings.md#set-your-plan-and-the-end-date) or for none.
 - `period=<day>` without a prefix matches only periods that fit inside that day; use `le` and `ge` as above.
 - A failed transaction sent with `Prefer: return=minimal` answers `400` with an empty body. Leave the header out to see which entry failed and why.
 - An opt-in for non-sensitive information only moves no data until sensitive data is labeled: other payers return the member as consent-constrained.
