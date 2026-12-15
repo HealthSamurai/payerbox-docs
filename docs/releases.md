@@ -27,6 +27,10 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 - Payerbox now updates the `Group` only after a successful export. For each member included in the export, it records the transmission timestamp and the resource types selected for export. See [Export tracking](api-reference/operations/davinci-data-export.md#export-tracking).
 - The Interop APIs now support the [`X-Original-URI` request header](run-payerbox/deploy.md#routing-and-tls).
 
+**Patient Access**
+
+- After you upgrade Aidbox to `2611`, turn on the SMART patient compartment so apps with `patient/` scopes cannot read member lists or the access log. See [SMART patient compartment](run-payerbox/deploy.md#smart-patient-compartment).
+
 ### Prior Auth (ePA) APIs [`2611`](https://hub.docker.com/r/healthsamurai/prior-auth)
 
 **PAS**
@@ -46,17 +50,13 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 
 **Admin Portal**
 
-- The Admin Portal home page now shows **Needs your attention**, **Find a member**, and **Recent changes**.
+- New Admin Portal home page: apps awaiting review, incomplete consent settings, member search, and recent audit log entries.
 - The **Organization** tabs moved to **Settings**, **Members**, **Data sharing**, and **Audit logs**. The **Organization** menu item was removed.
 - The portal shows its built-in API documentation by default. To use your own documentation, set **Settings → Portal Settings → API Documentation URL**.
 
 **Member consent**
 
 - Consent settings moved to **Data sharing → Consent** and **Data sharing → Payer-to-Payer plans**. See [Consent Settings](fhir-app-portal/consent-settings.md).
-
-**SMART on FHIR access**
-
-- The SMART patient compartment is off by default. To enable it, first upgrade both the admin and developer Aidbox instances to `2611` or later and load the updated init bundles on both. Then set `BOX_SECURITY_SMART_PATIENT_COMPARTMENT` on both instances as described in [SMART patient compartment](run-payerbox/deploy.md#smart-patient-compartment).
 
 ## October 2026 (`2610`)
 
