@@ -404,7 +404,23 @@ Where the diagnosis of a request is read:
 </tbody>
 </table>
 
-An order or a line with no diagnosis takes the target without `dependsOn`. A PAS update that changes only the diagnosis of a line is checked like one that changes its code: if the line would now belong to another reviewer, the update is refused.
+An order or a line with no diagnosis takes the target without `dependsOn`.
+
+A `Condition` that Payerbox already holds is read by its id, and only where it can change the answer:
+
+- only for an order whose code has a target for a diagnosis in the route map. An order the map always sends one way is answered without the read;
+- not for a DTR call that names a questionnaire a reviewer owns (`dtr.canonicalPrefixes`): the questionnaire decides by itself;
+- a `Condition` recorded for another patient than the order's is not that order's diagnosis.
+
+A `Condition` that is not there is a diagnosis nobody stated. One that cannot be read refuses the hook or the call: with `transient` when the read may succeed later, and with `exception` ("the application is not permitted to read Condition") when the client the prior-auth service uses on the plan's Aidbox has no `read` on `Condition`. A deployment that narrows that client's access has to keep `read` on `Condition` and the search of `ValueSet`.
+
+A PAS update that changes only the diagnosis of a line is checked like one that changes its code, when the line's code has a target for a diagnosis: if the line would now belong to another reviewer, the update is refused with `422` `business-rule`, and the text names the code, the diagnosis and the reviewer it would go to:
+
+```
+This update adds or changes services so that another system reviews them (J9000 with C61 -> payer-1-um); the authorization is at payer-1-self. Submit a new request instead
+```
+
+A corrected diagnosis on a line whose code the map does not route by diagnosis is not a change of route, and the update is taken.
 
 ## Readiness
 
