@@ -14,7 +14,7 @@ The compose below brings up the full Payerbox stack in one command: PostgreSQL, 
 Please **make sure** that both [Docker & Docker Compose](https://docs.docker.com/engine/install/) are installed.
 {% endhint %}
 
-You also need two Aidbox licenses from the [Aidbox User Portal](https://aidbox.app) — one per Aidbox instance in the compose:
+You also need two Aidbox licenses from the [Aidbox User Portal](https://portal.health-samurai.io) — one per Aidbox instance in the compose:
 
 * License for the `aidbox-admin` instance
 * License for the `aidbox-dev` instance
