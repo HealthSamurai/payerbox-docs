@@ -139,15 +139,15 @@ Searches that filter by date, code, category or status on top of `patient` need 
 | Patient | `family:eq`, `given:eq` | `patient_family_param_knife_string_exact`, `patient_given_param_knife_string_exact` |
 | Coverage | `_has:Coverage:beneficiary` | `coverage_pt_idx` (above) |
 | Coverage | `subscriber-id` | `coverage_subscriber_id_idx` |
-| Coverage | `identifier:of-type` | `coverage_resource_gin_idx` |
+| Coverage | `identifier:of-type` | `coverage_resource_jsonb` |
 
 ```sql
-CREATE INDEX CONCURRENTLY IF NOT EXISTS patient_birthdate_param_knife_date_min_low_tstz ON patient USING btree ((knife_extract_min_timestamptz(resource, '[["birthDate"]]')));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS patient_birthdate_param_knife_date_max_high_tstz ON patient USING btree ((knife_extract_max_timestamptz(resource, '[["birthDate"]]')));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS patient_family_param_knife_string_exact ON patient USING gin ((knife_extract_text(resource, '[["name","family"]]')));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS patient_given_param_knife_string_exact  ON patient USING gin ((knife_extract_text(resource, '[["name","given"]]')));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_subscriber_id_idx ON coverage ((resource #>> '{subscriberId}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_resource_gin_idx  ON coverage USING gin (resource);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS patient_birthdate_param_knife_date_min_low_tstz  ON patient  USING btree ((knife_extract_min_timestamptz(resource, '[["birthDate"]]')));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS patient_birthdate_param_knife_date_max_high_tstz ON patient  USING btree ((knife_extract_max_timestamptz(resource, '[["birthDate"]]')));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS patient_family_param_knife_string_exact          ON patient  USING gin ((knife_extract_text(resource, '[["name","family"]]')));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS patient_given_param_knife_string_exact           ON patient  USING gin ((knife_extract_text(resource, '[["name","given"]]')));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_subscriber_id_idx                       ON coverage ((resource #>> '{subscriberId}'));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS coverage_resource_jsonb                          ON coverage USING gin (resource);
 ```
 
 The birth-date pair narrows a Patient table the most: a few Patients share one date of birth. Check the name indexes with `_explain=plan,no-analyze` on your box. Aidbox compares names with a case-insensitive collation, and whether the planner uses these GINs under it has not been verified.
@@ -160,40 +160,40 @@ The birth-date pair narrows a Patient table the most: a few Patients share one d
 |---|---|---|
 | PractitionerRole | `practitioner` | `prrpr_idx` (btree on `{practitioner,id}`) |
 | PractitionerRole | `organization` | `prro_idx` (btree on `{organization,id}`) |
-| PractitionerRole | `specialty`, `location`, `network`, `identifier` | `practitionerrole_resource_gin_idx` |
+| PractitionerRole | `specialty`, `location`, `network`, `identifier` | `practitionerrole_resource_jsonb` |
 | Practitioner | `name` | `practitioner_name_param_knife_string` |
-| Practitioner | `identifier` (NPI) | `practitioner_resource_gin_idx` |
+| Practitioner | `identifier` (NPI) | `practitioner_resource_jsonb` |
 | Organization | `name` | `organization_name_param_knife_string` |
 | Organization | `address`, `address-city` | `organization_address_param_knife_string` |
-| Organization | `identifier`, `type` | `organization_resource_gin_idx` |
+| Organization | `identifier`, `type` | `organization_resource_jsonb` |
 | OrganizationAffiliation | `participating-organization` | `organizationaffiliation_participating_idx` |
-| OrganizationAffiliation | `network`, `location`, `specialty` | `organizationaffiliation_resource_gin_idx` |
+| OrganizationAffiliation | `network`, `location`, `specialty` | `organizationaffiliation_resource_jsonb` |
 | Location | `address-city` | `location_address_city_param_knife_string` |
 | Location | `organization` | `location_organization_idx` |
-| Location | `type` | `location_resource_gin_idx` |
+| Location | `type` | `location_resource_jsonb` |
 | HealthcareService | `organization` | `healthcareservice_organization_idx` |
-| HealthcareService | `specialty`, `location` | `healthcareservice_resource_gin_idx` |
+| HealthcareService | `specialty`, `location` | `healthcareservice_resource_jsonb` |
 | Endpoint | `organization` | `endpoint_organization_idx` |
 | any of these | `_profile` | `<table>_resource_profile` |
 
 ```sql
-CREATE INDEX CONCURRENTLY IF NOT EXISTS prrpr_idx ON practitionerrole ((resource #>> '{practitioner,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS prro_idx  ON practitionerrole ((resource #>> '{organization,id}'));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS prrpr_idx                                 ON practitionerrole        ((resource #>> '{practitioner,id}'));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS prro_idx                                  ON practitionerrole        ((resource #>> '{organization,id}'));
 CREATE INDEX CONCURRENTLY IF NOT EXISTS organizationaffiliation_participating_idx ON organizationaffiliation ((resource #>> '{participatingOrganization,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS location_organization_idx          ON location          ((resource #>> '{managingOrganization,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS healthcareservice_organization_idx ON healthcareservice ((resource #>> '{providedBy,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS endpoint_organization_idx          ON endpoint          ((resource #>> '{managingOrganization,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS practitionerrole_resource_gin_idx        ON practitionerrole        USING gin (resource);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS practitioner_resource_gin_idx            ON practitioner            USING gin (resource);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS organization_resource_gin_idx            ON organization            USING gin (resource);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS organizationaffiliation_resource_gin_idx ON organizationaffiliation USING gin (resource);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS location_resource_gin_idx                ON location                USING gin (resource);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS healthcareservice_resource_gin_idx       ON healthcareservice       USING gin (resource);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS practitioner_name_param_knife_string ON practitioner USING gin ((aidbox_text_search(knife_extract_text(resource, '[["name","family"],["name","given"],["name","middle"],["name","text"],["name","prefix"],["name","suffix"]]'))) gin_trgm_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS organization_name_param_knife_string ON organization USING gin ((aidbox_text_search(knife_extract_text(resource, '[["name"],["alias"]]'))) gin_trgm_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS organization_address_param_knife_string ON organization USING gin ((aidbox_text_search(knife_extract_text(resource, '[["address","text"],["address","district"],["address","country"],["address","city"],["address","line"],["address","state"],["address","postalCode"]]'))) gin_trgm_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS location_address_city_param_knife_string ON location USING gin ((aidbox_text_search(knife_extract_text(resource, '[["address","city"]]'))) gin_trgm_ops);
-CREATE INDEX CONCURRENTLY IF NOT EXISTS practitionerrole_resource_profile ON practitionerrole USING gin ((resource #> '{meta,profile}'));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS location_organization_idx                 ON location                ((resource #>> '{managingOrganization,id}'));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS healthcareservice_organization_idx        ON healthcareservice       ((resource #>> '{providedBy,id}'));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS endpoint_organization_idx                 ON endpoint                ((resource #>> '{managingOrganization,id}'));
+CREATE INDEX CONCURRENTLY IF NOT EXISTS practitionerrole_resource_jsonb           ON practitionerrole        USING gin (resource);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS practitioner_resource_jsonb               ON practitioner            USING gin (resource);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS organization_resource_jsonb               ON organization            USING gin (resource);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS organizationaffiliation_resource_jsonb    ON organizationaffiliation USING gin (resource);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS location_resource_jsonb                   ON location                USING gin (resource);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS healthcareservice_resource_jsonb          ON healthcareservice       USING gin (resource);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS practitioner_name_param_knife_string      ON practitioner            USING gin ((aidbox_text_search(knife_extract_text(resource, '[["name","family"],["name","given"],["name","middle"],["name","text"],["name","prefix"],["name","suffix"]]'))) gin_trgm_ops);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS organization_name_param_knife_string      ON organization            USING gin ((aidbox_text_search(knife_extract_text(resource, '[["name"],["alias"]]'))) gin_trgm_ops);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS organization_address_param_knife_string   ON organization            USING gin ((aidbox_text_search(knife_extract_text(resource, '[["address","text"],["address","district"],["address","country"],["address","city"],["address","line"],["address","state"],["address","postalCode"]]'))) gin_trgm_ops);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS location_address_city_param_knife_string  ON location                USING gin ((aidbox_text_search(knife_extract_text(resource, '[["address","city"]]'))) gin_trgm_ops);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS practitionerrole_resource_profile         ON practitionerrole        USING gin ((resource #> '{meta,profile}'));
 ```
 
 Create `<table>_resource_profile` the same way for the other directory tables that hold many rows.
@@ -208,14 +208,14 @@ Measured on a directory of 650,000 PractitionerRoles: the `practitioner`, `organ
 
 | Resource | Search parameters | Index |
 |---|---|---|
-| Claim | `identifier`, `related` | `claim_resource_gin_idx` |
+| Claim | `identifier`, `related` | `claim_resource_jsonb` |
 | ClaimResponse | `request` | `claimresponse_request_idx` |
-| Task | `code`, `status` | `task_resource_gin_idx` |
+| Task | `code`, `status` | `task_resource_jsonb` |
 
 ```sql
-CREATE INDEX CONCURRENTLY IF NOT EXISTS claim_resource_gin_idx   ON claim         USING gin (resource);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS claim_resource_jsonb      ON claim         USING gin (resource);
 CREATE INDEX CONCURRENTLY IF NOT EXISTS claimresponse_request_idx ON claimresponse ((resource #>> '{request,id}'));
-CREATE INDEX CONCURRENTLY IF NOT EXISTS task_resource_gin_idx     ON task          USING gin (resource);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS task_resource_jsonb       ON task          USING gin (resource);
 ```
 
 These tables grow with prior-authorization traffic. Create the indexes once a table passes the size in [When a table needs an index](#when-a-table-needs-an-index). These indexes follow from the searches the prior-authorization service sends; they have not been measured on a large table yet.
@@ -226,7 +226,7 @@ These tables grow with prior-authorization traffic. Create the indexes once a ta
 - **Data loads through Interbox** write by id and search before writing only where a feed has to find an existing record: Patient by `identifier` (member numbers), Organization by `identifier`, Claim by `identifier`. Patient and Organization are served by their whole-resource GINs:
 
 ```sql
-CREATE INDEX CONCURRENTLY IF NOT EXISTS patient_resource_gin_idx ON patient USING gin (resource);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS patient_resource_jsonb ON patient USING gin (resource);
 ```
 
 ## FHIR App Portal
