@@ -31,7 +31,7 @@ and **Aidbox licenses** (everything below). For the component topology, see
 
 {% hint style="warning" %}
 Each Aidbox instance needs its own **license** — a JWT string starting with `eyJhbGciOiJ...`.
-Obtain them from the Aidbox User Portal at [aidbox.app](https://aidbox.app). Aidbox will not boot
+Obtain them from the Aidbox User Portal at [portal.health-samurai.io](https://portal.health-samurai.io). Aidbox will not boot
 without a valid `BOX_LICENSE`.
 {% endhint %}
 
