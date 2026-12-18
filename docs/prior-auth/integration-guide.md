@@ -1001,7 +1001,7 @@ A request that fails validation is refused and nothing is stored (section 6).
 
 - `Claim.identifier` needs a `system` and a `value` and must be unique per request. Use a `system` that belongs to your organization.
 - Payerbox keeps the resource ids you send. Use ids that are unique across senders, such as UUIDs; the short ids in these examples are for reading only.
-- Set `Claim.id` yourself and keep it: `Claim/$inquire` and updates need it. If you leave it out, Payerbox assigns one and returns it in `ClaimResponse.request`.
+- Store the `Claim.id` of each request: an update or a cancel points to the request by it.
 - Identify practitioners by NPI (National Provider Identifier) and organizations by NPI and TIN (Taxpayer Identification Number), as the PAS profiles define.
 - In `Claim.insurer`, send the identifier the host gives for the health plan.
 - `careTeam.provider` references a PractitionerRole or an Organization, not a Practitioner, and each `careTeam` entry carries the `careTeamClaimScope` extension, as the PAS Claim profile requires.
@@ -1012,7 +1012,7 @@ A request that fails validation is refused and nothing is stored (section 6).
 
 `POST <base>/fhir/Claim/$inquire` with an inquiry bundle: the Claim with the `id` and the `identifier` of the submission, then the Patient, Coverage and Organization entries as in the submission. The example shows the Claim only.
 
-Payerbox finds the request by `Claim.id`. A Claim without an `id` is refused with 422; an `id` that Payerbox does not have returns 404, even if `Claim.identifier` matches.
+Payerbox finds the request by the `system` and `value` of the first `Claim.identifier`, or by `Claim.id` if the identifier is incomplete or matches nothing. A Claim with neither is refused with 422; a request Payerbox does not find returns 404.
 
 {% tabs %}
 {% tab title="Request" %}
@@ -1210,7 +1210,7 @@ Read the decision from these codes, not from `outcome`: `outcome` describes proc
 
 Sending an initial request again with the same `Claim.identifier` returns the latest decision and creates nothing new, even if the content changed. To change a request, send an update.
 
-An update or a cancel is different: Payerbox processes a repeated one again. Do not repeat it blindly after a timeout. Check with `Claim/$inquire` first, and if you do resend, keep the same `Claim.id` and `Claim.identifier`: without a `Claim.id` each attempt is stored as a new Claim.
+An update or a cancel works the same way: sending it again with the same `Claim.identifier` returns the latest decision and creates nothing new.
 
 ### Update or cancel
 
