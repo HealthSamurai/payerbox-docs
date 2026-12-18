@@ -37,9 +37,9 @@ What a member can read through the API:
 
 | Data class | FHIR resources | IG |
 |---|---|---|
-| USCDI clinical | Patient, Condition, Observation, MedicationRequest, AllergyIntolerance, Procedure, Immunization, DocumentReference, ... | US Core |
+| USCDI clinical | Patient, Condition, Encounter, Observation, MedicationRequest, AllergyIntolerance, Procedure, Immunization, DocumentReference, ... | US Core |
 | Adjudicated claims with remittances and enrollee cost-sharing | ExplanationOfBenefit, Coverage | CARIN IG for Blue Button |
-| Encounters with capitated providers | Encounter | US Core |
+| Encounters with capitated providers | ExplanationOfBenefit | CARIN IG for Blue Button |
 | Lab results | Observation (`category=laboratory`) | US Core |
 | Drug formulary (MA-PD only) | InsurancePlan, Basic (formulary item), MedicationKnowledge | PDex US Drug Formulary |
 | Prior authorization request and decision (effective January 1, 2027, drug PA excluded) | ExplanationOfBenefit (`use=preauthorization`) | PDex |
