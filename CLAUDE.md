@@ -14,17 +14,15 @@ docs-lint.yaml  — linter configuration
 redirects.yaml  — URL redirects
 ```
 
-## Source code (agent reference only — DO NOT link from docs)
+## Payerbox components
 
-Payerbox ships as three components. Read these repos to verify implementation behavior, parameter names, error codes, and supported flags. **Never link to them in published documentation** — they are private.
+Payerbox ships as three components. If a page needs to point readers at the running software, link the component's Docker Hub image.
 
-| Component | Source repo (private) | Public Docker image (OK to link) |
-|---|---|---|
-| FHIR App Portal + Developer Portal | https://github.com/HealthSamurai/smartbox | https://hub.docker.com/r/healthsamurai/fhir-app-portal |
-| Interop APIs (Patient / Provider / Payer-to-Payer / Directory) | https://github.com/HealthSamurai/interop | https://hub.docker.com/r/healthsamurai/interop |
-| Prior Auth (CRD / DTR / PAS) | https://github.com/HealthSamurai/prior-auth | https://hub.docker.com/r/healthsamurai/prior-auth |
-
-If a doc needs to point users at the running software, link the Docker Hub image — never the GitHub repo.
+| Component | Docker image |
+|---|---|
+| FHIR App Portal + Developer Portal | https://hub.docker.com/r/healthsamurai/fhir-app-portal |
+| Interop APIs (Patient / Provider / Payer-to-Payer / Directory) | https://hub.docker.com/r/healthsamurai/interop |
+| Prior Auth (CRD / DTR / PAS) | https://hub.docker.com/r/healthsamurai/prior-auth |
 
 ## Aidbox documentation (style and platform reference)
 
@@ -152,14 +150,14 @@ Place images in `assets/` directory (use subdirectories to organize, e.g. `asset
 
 #### Updating an image that is already published
 
-The docs site serves every asset with `Cache-Control: public, max-age=31536000, immutable` and no `ETag`, on a URL carrying no version (`src/docs/handler.ts` in the website repo). Editing a file in place therefore reaches nobody who has opened the page before: their browser, and the CDN edge in front of it, keep the old bytes for up to a year.
+The docs site serves every asset with `Cache-Control: public, max-age=31536000, immutable` and no `ETag`, on a URL carrying no version. Editing a file in place therefore reaches nobody who has opened the page before: their browser, and the CDN edge in front of it, keep the old bytes for up to a year.
 
 So when the content of a published image changes, **rename the file** and update the reference — `architecture.svg` → `architecture-v2.svg`, next change `-v3`. A new filename is a new cache key.
 
 - A `?v=2` query on the reference would do the same and read better, but the `broken-links` check resolves the whole string as a file path and fails on `architecture.svg?v=2`. The pre-push hook blocks it, so this is not an option until `docs-tools` learns to strip the query.
 - No redirect is needed: `redirects.yaml` values must be `.md` files, and nothing references the old asset once the page is updated.
 - A brand-new image needs no suffix. Nothing stale is cached under a name that was never published.
-- Renaming does not help readers who already loaded the old name from a direct link. Only a CDN invalidation of `/docs/payerbox/assets/*` fixes that, and it needs access to the website's GCP project.
+- Renaming does not help readers who already loaded the old name from a direct link. Only a CDN invalidation of `/docs/payerbox/assets/*` fixes that.
 
 ### Mermaid Diagrams
 
@@ -183,7 +181,7 @@ Class definitions are auto-injected — do not write `classDef` lines manually.
 
 ### Inline SVG architecture / flow diagrams
 
-For new architecture or data-flow diagrams, use inline SVG in the house style — three semantic tiers (red `#EA4A35` for Payerbox / our product, blue `#549FEA` for optional / third-party, neutral `#D3DBE6` / `#F6F7F8` for external systems), Inter font, solid 1px connectors with `vector-effect: non-scaling-stroke`. Full style guide lives in the `diagrams-draw` skill (currently in agent worktrees: `.claude/worktrees/*/skills/diagrams-draw/SKILL.md`).
+For new architecture or data-flow diagrams, use inline SVG in the house style — three semantic tiers (red `#EA4A35` for Payerbox / our product, blue `#549FEA` for optional / third-party, neutral `#D3DBE6` / `#F6F7F8` for external systems), Inter font, solid 1px connectors with `vector-effect: non-scaling-stroke`.
 
 Before committing, verify the rendered diagram:
 
@@ -333,9 +331,20 @@ bun images:optimize — convert images to AVIF format
 
 ## Git Workflow
 
-- Commit directly to `main` branch
+- Work in a branch named `docs/<topic>`, created from an up-to-date `main`, and open a pull request. Do not commit to `main` directly
 - After committing, ask the user before pushing
 - Before starting work and before pushing, always pull with rebase: `git pull --rebase`
+
+### Branches, commits and pull requests are public
+
+This repository is public. Branch names, commit messages, pull request titles and pull request bodies must not contain:
+
+- links to issues or pull requests in private repositories, or their numbers
+- links to private source repositories, or paths in them
+- customer names
+- internal hostnames, URLs or credentials
+
+Describe a security fix by what the reader must do (upgrade, change a setting). Do not describe how the gap worked or that earlier versions had it: not on a page, not in a commit message, not in a pull request.
 
 ### Pre-push Checks
 
