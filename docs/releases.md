@@ -9,6 +9,7 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 ## November 2026 (`2611`)
 
 - The [Prior Auth Integration Guide](prior-auth/integration-guide.md) shows how to connect an electronic health record or prior authorization system to Payerbox. It includes onboarding steps and example requests and responses.
+- The `payerbox` Helm chart 0.2.0 deploys `2611`. It exposes Aidbox through Gateway API by default and no longer creates the `portal-admin` user; delete that user from existing installations. See [Upgrade from an older chart](run-payerbox/deploy.md#upgrade-from-an-older-chart).
 
 ### Interop APIs [`2611`](https://hub.docker.com/r/healthsamurai/interop)
 
@@ -19,7 +20,7 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 **Provider Access**
 
 - When no members match, `$provider-member-match` returns a `MatchedMembers` Group with `quantity` set to `0`. See the [output example](api-reference/operations/provider-member-match.md#output-download).
-- `$provider-member-match` rejects with `422` a request that does not follow the PDex 2.2.0 input profile, once Aidbox has the `pdex-provider-member-match-profiles` and `hrex-fixes` packages (the quickstart installs them). See [Provider member match profiles](api-reference/implementation-guides.md#provider-member-match-profiles).
+- `$provider-member-match` rejects with `422` a request that does not follow the PDex 2.2.0 input profile, once Aidbox has the `pdex-provider-member-match-profiles` and `hrex-fixes` packages (the quickstart and the `payerbox` Helm chart 0.2.0 install them). See [Provider member match profiles](api-reference/implementation-guides.md#provider-member-match-profiles).
 - After the request passes validation, Payerbox places a member in `NonMatchedMembers` if the treatment attestation has status `entered-in-error`, is outside its validity period, or does not name the member or the caller's organization. See [Matching behavior](api-reference/operations/provider-member-match.md#matching-behavior).
 
 **Payer-to-Payer and Provider Access**
@@ -31,7 +32,7 @@ This page tracks notable changes across Payerbox: the Interop APIs, the Prior Au
 
 **Patient Access**
 
-- After you upgrade Aidbox to `2611`, turn on the SMART patient compartment so apps with `patient/` scopes cannot read member lists or the access log. See [SMART patient compartment](run-payerbox/deploy.md#smart-patient-compartment).
+- After you upgrade Aidbox to `2611`, turn on the SMART patient compartment (the `payerbox` Helm chart 0.2.0 does it for you) so apps with `patient/` scopes cannot read member lists or the access log. See [SMART patient compartment](run-payerbox/deploy.md#smart-patient-compartment).
 
 ### Prior Auth (ePA) APIs [`2611`](https://hub.docker.com/r/healthsamurai/prior-auth)
 

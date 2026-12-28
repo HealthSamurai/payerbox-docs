@@ -13,7 +13,7 @@ with one release:
 - **Two Aidbox FHIR servers** — `aidbox-admin` (production data) and `aidbox-sandbox` (developer/test data)
 
 You do **not** need Aidbox installed beforehand — the chart brings both Aidbox instances. The chart
-deploys only the applications and Aidbox; you provide the **database**, **Secrets**, **ingress/TLS**,
+deploys only the applications and Aidbox; you provide the **database**, **Secrets**, **Gateway or ingress**,
 and **Aidbox licenses** (everything below). For the component topology, see
 [Architecture](architecture.md).
 
@@ -23,9 +23,9 @@ and **Aidbox licenses** (everything below). For the component topology, see
 |---|---|
 | **Kubernetes cluster** + `kubectl` | any conformant cluster (managed or self-hosted) |
 | **Helm** 3.14+ | `helm version` |
-| **PostgreSQL** with two databases (`portal`, `sandbox`) | [CloudNativePG](https://cloudnative-pg.io/) is the reference; any reachable Postgres works |
-| **Ingress controller** (e.g. ingress-nginx) | for external access to the portals and Aidbox |
-| **cert-manager** + a `ClusterIssuer` | TLS certificates for the public hostnames |
+| **PostgreSQL** with two databases (`portal`, `sandbox`) | a managed service (Cloud SQL, RDS, Azure Database for PostgreSQL) or an operator in the cluster |
+| **Gateway API `Gateway`** with HTTPS listeners | the default way to expose the portals and Aidbox; an [ingress controller](#use-ingress-instead) also works |
+| **Outbound access** | `fs.get-ig.org` and `storage.googleapis.com` (FHIR packages), `tx.health-samurai.io` (terminology) |
 | **Two Aidbox licenses** | one for `aidbox-admin`, one for `aidbox-sandbox` |
 | **DNS** for four hostnames | the two portals and the two Aidbox instances |
 
@@ -35,8 +35,8 @@ Obtain them from the Aidbox User Portal at [portal.health-samurai.io](https://po
 without a valid `BOX_LICENSE`.
 {% endhint %}
 
-Pick the four hostnames you'll serve and create DNS records pointing at your ingress controller's
-load-balancer address. This guide uses these placeholders — substitute your own throughout:
+Pick the four hostnames you'll serve and create DNS records pointing at the
+address of your Gateway or ingress controller. This guide uses these placeholders — substitute your own throughout:
 
 | Hostname | Serves |
 |---|---|
@@ -47,13 +47,30 @@ load-balancer address. This guide uses these placeholders — substitute your ow
 
 ## Step 1 — PostgreSQL
 
-The two Aidbox instances need two databases — **`portal`** (admin) and **`sandbox`** — owned by a
-role whose password is also placed in the Aidbox Secrets (Step 2). The chart's default
-`BOX_DB_HOST` is `payerbox-db-rw` (the read-write Service of a CloudNativePG `Cluster` named
-`payerbox-db`); override it if your database is named or located differently.
+Create the namespace and a password for the database role:
 
-Install the CloudNativePG operator (skip if you already run it, or if you use a managed/external
-Postgres):
+```bash
+kubectl create namespace payerbox
+DBPASS=$(openssl rand -hex 16)
+```
+
+Then create two databases, `portal` (admin Aidbox) and `sandbox`, owned by that role. The chart does
+not run PostgreSQL.
+
+{% tabs %}
+{% tab title="Managed service" %}
+Run on an instance the cluster can reach, with the value of `$DBPASS`:
+
+```sql
+CREATE ROLE aidbox LOGIN PASSWORD '<DBPASS>';
+CREATE DATABASE portal  OWNER aidbox;
+CREATE DATABASE sandbox OWNER aidbox;
+```
+
+`BOX_DB_HOST` in Step 3 is the host of the instance.
+{% endtab %}
+{% tab title="CloudNativePG" %}
+Install the [CloudNativePG](https://cloudnative-pg.io/) operator:
 
 ```bash
 kubectl apply --server-side -f \
@@ -61,24 +78,17 @@ kubectl apply --server-side -f \
 kubectl -n cnpg-system wait --for=condition=Available deploy/cnpg-controller-manager --timeout=180s
 ```
 
-Create the namespace and a basic-auth Secret for the database role (username **must** be `aidbox`):
+Create the role's Secret and a single-instance cluster:
 
 ```bash
-kubectl create namespace payerbox
-DBPASS=$(openssl rand -hex 16)
 kubectl -n payerbox create secret generic payerbox-db-credentials \
   --type=kubernetes.io/basic-auth --from-literal=username=aidbox --from-literal=password="$DBPASS"
-```
 
-Create a database cluster with both databases (single instance shown; for a production-grade spec
-with replicas and backups, see the chart's `PREREQUISITES.md`):
-
-```bash
 kubectl -n payerbox apply -f - <<'YAML'
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
-  name: payerbox-db                 # -> Service payerbox-db-rw  (== BOX_DB_HOST)
+  name: payerbox-db
 spec:
   instances: 1
   bootstrap:
@@ -87,14 +97,18 @@ spec:
       owner: aidbox
       secret: { name: payerbox-db-credentials }
       postInitSQL:
-        - CREATE DATABASE sandbox OWNER aidbox;   # second Aidbox DB
+        - CREATE DATABASE sandbox OWNER aidbox;
   storage:
     size: 10Gi
-    # storageClass: <your-storage-class>          # omit to use the cluster default
 YAML
 
 kubectl -n payerbox wait --for=condition=Ready cluster/payerbox-db --timeout=300s
 ```
+
+`BOX_DB_HOST` in Step 3 is `payerbox-db-rw`. For replicas and backups, see the chart's
+[PREREQUISITES.md](https://github.com/HealthSamurai/helm-charts/blob/main/payerbox/PREREQUISITES.md#3-postgresql).
+{% endtab %}
+{% endtabs %}
 
 ## Step 2 — Secrets
 
@@ -160,47 +174,31 @@ helm repo add healthsamurai https://healthsamurai.github.io/helm-charts
 helm repo update healthsamurai
 ```
 
-Create a `values.yaml` with your hostnames and URLs. This example serves the portals through
-**nginx Ingress** with cert-manager TLS:
+Create a `values.yaml` with your hostnames, database host, and Gateway:
 
 {% code title="values.yaml" %}
 ```yaml
-# --- Aidbox: public hosts + ingress. host drives BOX_WEB_BASE_URL and the OAuth token issuer. ---
 aidbox-admin:
-  host: aidbox.example.com
-  ingress:
-    enabled: true
-    className: nginx
-    annotations: { cert-manager.io/cluster-issuer: letsencrypt }
+  host: aidbox.example.com                    # public URL and OAuth token issuer
+  route: { main: { parentRefs: [ { name: main-gateway, namespace: gateway-system } ] } }
   config:
-    # Substituted into the admin Aidbox init-bundle (OAuth client redirect/asset URLs).
+    BOX_DB_HOST: 10.20.0.5                    # from Step 1
     ADMIN_FRONTEND_URL: https://portal.example.com
-    BOX_FHIR_VALIDATION_SKIP_REFERENCE: "true"
 
 aidbox-sandbox:
   host: aidbox-sandbox.example.com
-  ingress:
-    enabled: true
-    className: nginx
-    annotations: { cert-manager.io/cluster-issuer: letsencrypt }
+  route: { main: { parentRefs: [ { name: main-gateway, namespace: gateway-system } ] } }
   config:
+    BOX_DB_HOST: 10.20.0.5
     DEVELOPER_FRONTEND_URL: https://portal-sandbox.example.com
-    ADMIN_AIDBOX_PUBLIC_URL: https://aidbox.example.com   # admin Aidbox token issuer (cross-instance trust)
-    # AIDBOX_ADMIN_URL defaults to http://aidbox-admin-api (in-cluster) — usually no override
+    ADMIN_AIDBOX_PUBLIC_URL: https://aidbox.example.com
 
-# --- FHIR App Portal: nginx Ingress for both portal hostnames + the URLs it advertises. ---
 fhir-app-portal:
   portalHost: portal.example.com
   sandboxHost: portal-sandbox.example.com
-  tlsSecretName: fhir-portal-tls
-  route:                       # the portal defaults to Gateway API; use Ingress instead here
-    portal: { enabled: false }
-    dev-portal: { enabled: false }
-  ingress:
-    enabled: true
-    className: nginx
-    annotations:
-      cert-manager.io/cluster-issuer: letsencrypt
+  route:
+    portal: { parentRefs: [ { name: main-gateway, namespace: gateway-system } ] }
+    dev-portal: { parentRefs: [ { name: main-gateway, namespace: gateway-system } ] }
   config:
     CORS_ORIGINS: "https://portal.example.com,https://portal-sandbox.example.com"
     ADMIN_FRONTEND_URL: "https://portal.example.com"
@@ -209,10 +207,10 @@ fhir-app-portal:
     ADMIN_AIDBOX_PUBLIC_URL: "https://aidbox.example.com"
     AIDBOX_DEV_PUBLIC_URL: "https://aidbox-sandbox.example.com"
     DEVELOPER_AIDBOX_PUBLIC_URL: "https://aidbox-sandbox.example.com"
-
-# interop / prior-auth are ClusterIP-internal by default — no external host needed.
 ```
 {% endcode %}
+
+`main-gateway` and `gateway-system` are the name and namespace of your existing Gateway.
 
 Install:
 
@@ -224,26 +222,28 @@ helm upgrade --install payerbox healthsamurai/payerbox \
 
 ### SMART patient compartment
 
-Since 2611 Payerbox can narrow what `patient/` scopes read: no `Account`, `AuditEvent`, `Group`,
-`List` or `Person` (see [Scopes](../api-reference/authentication.md#scopes)). It is off until you
-turn it on. Before you turn it on, both `aidbox-admin` and `aidbox-sandbox` need:
+The chart turns on the SMART patient compartment for both Aidbox instances since version 0.2.0: apps
+with `patient/` scopes cannot read `Account`, `AuditEvent`, `Group`, `List`, or `Person` (see
+[Scopes](../api-reference/authentication.md#scopes)). It needs Aidbox 2611 or newer. On 2610 and
+earlier every `Patient` request fails with `500`, so unset it before you pin an older `image.tag`:
 
-- **Aidbox 2611 or newer** (`image.tag`). On 2610 and earlier this compartment makes every
-  `Patient` request fail with `500`.
-- **`CompartmentDefinition/smartbox-smart-patient`** in the init bundle. The variable below only
-  names its URL. The `payerbox` chart's init bundles do not carry it yet: add it to your init bundle
-  from the [quickstart admin bundle](https://storage.googleapis.com/payerbox-public/init-bundle-admin.json).
+```yaml
+aidbox-admin:
+  config: { BOX_SECURITY_SMART_PATIENT_COMPARTMENT: null }
+aidbox-sandbox:
+  config: { BOX_SECURITY_SMART_PATIENT_COMPARTMENT: null }
+```
+
+If you run Aidbox without the chart, add two things to both instances:
+
+- `CompartmentDefinition/smartbox-smart-patient` in the init bundle, copied from the
+  [quickstart admin bundle](https://storage.googleapis.com/payerbox-public/init-bundle-admin.json)
+- `BOX_SECURITY_SMART_PATIENT_COMPARTMENT: http://smartbox.hs/CompartmentDefinition/smart-patient`
 
 {% hint style="danger" %}
 Set the variable only when the init bundle carries the CompartmentDefinition. If the URL does not
 resolve, Aidbox denies all patient-level access. An empty value does the same.
 {% endhint %}
-
-Then add this to the `config` of both instances:
-
-```yaml
-BOX_SECURITY_SMART_PATIENT_COMPARTMENT: http://smartbox.hs/CompartmentDefinition/smart-patient
-```
 
 ## Step 4 — Add the licenses and verify
 
@@ -259,7 +259,7 @@ kubectl -n payerbox rollout restart deploy/aidbox-admin deploy/aidbox-sandbox
 kubectl -n payerbox get pods -w
 ```
 
-Expected — six pods, all `1/1 Running`:
+Expected — all pods `1/1 Running` (`payerbox-db-1` only with CloudNativePG):
 
 ```text
 aidbox-admin       1/1 Running
@@ -278,20 +278,49 @@ curl -sI https://aidbox.example.com/health                # 200
 curl -sI https://portal.example.com/                      # 200 (allow ~1-2 min for the TLS cert)
 ```
 
-Then open `https://portal.example.com` (admin) and `https://portal-sandbox.example.com` (developer)
-in a browser.
+Then open `https://portal.example.com` (admin) and sign in as `admin` with the `BOX_ADMIN_PASSWORD`
+from `aidbox-admin-env`. The developer portal is at `https://portal-sandbox.example.com`.
+
+Before members use the **Data sharing** page, replace the two consent forms, which name a fictional
+"Example Health Plan", and fill in [Consent Settings](../fhir-app-portal/consent-settings.md).
 
 ## Routing and TLS
 
-Each component picks its own routing:
+The chart creates an `HTTPRoute` for each Aidbox and each portal and attaches it to the Gateway in
+`parentRefs`. It does not create the Gateway, and TLS terminates on the Gateway's listeners. If the
+Gateway is in another namespace, its listener must admit routes from `payerbox`.
 
-- **FHIR App Portal** supports both **nginx Ingress** (used above) and **Gateway API**. To use
-  Gateway API instead, install the Gateway API CRDs + a controller and a parent `Gateway`, then set
-  `fhir-app-portal.route.portal.enabled: true` (and `dev-portal`) with `parentRefs` pointing at your
-  Gateway, leaving `ingress.enabled: false`.
-- **Aidbox admin/sandbox** are exposed via **Ingress** only.
-- **interop / prior-auth** stay internal; enable an ingress or route only if you need direct
-  external access to them.
+Interop APIs and Prior Auth stay internal: callers reach them through Aidbox.
+
+### Use Ingress instead
+
+Turn the routes off and the ingresses on. With the cert-manager annotation, you need
+[cert-manager](https://cert-manager.io/) and a `ClusterIssuer`:
+
+```yaml
+aidbox-admin:
+  route: { main: { enabled: false } }
+  ingress:
+    enabled: true
+    className: nginx
+    annotations: { cert-manager.io/cluster-issuer: letsencrypt }
+
+aidbox-sandbox:
+  route: { main: { enabled: false } }
+  ingress:
+    enabled: true
+    className: nginx
+    annotations: { cert-manager.io/cluster-issuer: letsencrypt }
+
+fhir-app-portal:
+  route:
+    portal: { enabled: false }
+    dev-portal: { enabled: false }
+  ingress: { enabled: true, className: nginx }
+  tlsSecretName: fhir-portal-tls
+```
+
+### Path prefixes
 
 If your reverse proxy strips a path prefix before forwarding requests to Aidbox, set the
 optional `X-Original-URI` header to the URI the client requested. This preserves the public
@@ -312,9 +341,6 @@ Interop takes the scheme and host from Aidbox's `BOX_WEB_BASE_URL`. The path mus
 route Aidbox receives. If the header is absent or unusable, Interop falls back to
 `AIDBOX_PUBLIC_URL`, which defaults to `AIDBOX_URL`.
 
-TLS is issued by **cert-manager** from the `cert-manager.io/cluster-issuer` annotation — the first
-request may take a minute or two while the certificate is issued.
-
 ## Troubleshooting
 
 {% hint style="info" %}
@@ -326,6 +352,8 @@ PostgreSQL superuser only if you specifically want it.
 - **A pod isn't `Running`** — `kubectl -n payerbox describe pod <name>` and `logs <name>`. The most
   common causes are a missing/placeholder `BOX_LICENSE`, a database-credential mismatch (Step 2
   rule 1), or insufficient memory (each Aidbox wants ~1–2 GiB).
+- **A hostname does not respond**: run `kubectl -n payerbox get httproute -o yaml`. Each route must be
+  `Accepted` by the Gateway. If not, check `parentRefs` and the listener's `allowedRoutes`.
 - **Login redirects to the wrong host, or to `example.com`** — the portal builds its URLs from
   `fhir-app-portal.config` at container start. After changing those values, restart the portal:
   `kubectl -n payerbox rollout restart deploy/fhir-app-portal`.
@@ -342,6 +370,31 @@ helm upgrade payerbox healthsamurai/payerbox -n payerbox --values values.yaml
 # uninstall (leaves the database and Secrets in place)
 helm uninstall payerbox -n payerbox
 ```
+
+### Upgrade from an older chart
+
+Version 0.2.0 moves Aidbox and the applications to `2611` and changes defaults. Before you upgrade:
+
+- **Ingress users:** add the values from [Use Ingress instead](#use-ingress-instead). Aidbox is
+  exposed through Gateway API by default.
+- **CloudNativePG users:** set `BOX_DB_HOST: payerbox-db-rw` for both Aidbox instances. The default is
+  now a placeholder.
+- **Restricted egress:** allow `tx.health-samurai.io` and `storage.googleapis.com`.
+
+{% hint style="danger" %}
+Charts 0.1.x created `portal-admin`, an administrator of the admin Aidbox with a publicly known
+password. The upgrade stops creating this user but does not delete it. Check that you can sign in as
+`admin`, then delete it:
+
+```bash
+BOX_ROOT_CLIENT_SECRET=$(kubectl -n payerbox get secret aidbox-admin-env \
+  -o jsonpath='{.data.BOX_ROOT_CLIENT_SECRET}' | base64 -d)
+curl -u "root:$BOX_ROOT_CLIENT_SECRET" -X DELETE https://aidbox.example.com/User/portal-admin
+```
+{% endhint %}
+
+Other changed defaults are listed in the
+[chart README](https://github.com/HealthSamurai/helm-charts/blob/main/payerbox/README.md#upgrading-from-01x).
 
 ## Next steps
 
