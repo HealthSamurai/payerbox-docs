@@ -101,7 +101,7 @@ Alternatively, serve it from a package registry and reference it by
 or an init bundle. Note that `BOX_BOOTSTRAP_FHIR_PACKAGES` only
 installs into an empty package store - on a live instance use
 `$fhir-package-install`. See
-[FHIR packages](https://www.health-samurai.io/docs/aidbox/modules/fhir-package)
+[FHIR package management](https://www.health-samurai.io/docs/aidbox/reference/package-registry-api)
 in the Aidbox docs for the mechanics.
 
 ### Large audit logs
