@@ -131,7 +131,6 @@ services:
       BOX_SECURITY_AUDIT_LOG_ENABLED: "true"
       BOX_SECURITY_SMART_PATIENT_COMPARTMENT: http://smartbox.hs/CompartmentDefinition/smart-patient
       BOX_SECURITY_DEV_MODE: "true"
-      BOX_SECURITY_ORGBAC_ENABLED: "true"
       BOX_SECURITY_AUTH_KEYS_SECRET: change-this-secret
       BOX_MODULE_SDC_STRICT_ACCESS_CONTROL: "true"
       BOX_SETTINGS_MODE: read-write
