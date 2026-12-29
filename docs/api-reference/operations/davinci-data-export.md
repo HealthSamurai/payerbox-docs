@@ -23,7 +23,7 @@ SMART Backend Services and Client Credentials. A B2B client needs no access poli
 
 Every `exportType` is limited to the organization the Group belongs to. The interop app compares the caller's [UDAP HL7 B2B `organization_id` claim](../authentication.md#hl7-b2b-authorization-extension-udap) with the identifiers recorded on the Group (every `Group.identifier` entry, plus `characteristic.valueReference.identifier` of the `match` characteristic that `$provider-member-match` and `$bulk-member-match` write) and requires the same `system` and `value`. Any other caller gets `403`. A caller whose token has no such claim, or a caller of a Group that records no identifier, passes only when its client id is listed in the interop app's `INTEROP_ADMIN_CLIENT_IDS` (default `box-ui`). The check runs before the Group's `active` flag and profile are looked at.
 
-`payertopayer` gates the opt-in export on the [UDAP HL7 B2B `organization_id` claim](../authentication.md#hl7-b2b-authorization-extension-udap); the interop app fails closed with `401` when the caller's token carries no such claim.
+`payertopayer` gates the opt-in export on the [UDAP HL7 B2B `organization_id` claim](../authentication.md#hl7-b2b-authorization-extension-udap). A caller without the claim gets `403` from Aidbox. If an access policy of its own lets the request through, the interop app answers `401`.
 
 ## Kick-off
 
@@ -130,15 +130,16 @@ Interop returns one of these diagnostics:
 {% endtab %}
 {% tab title="Response (missing UDAP claim)" %}
 ```http
-HTTP/1.1 401 Unauthorized
+HTTP/1.1 403 Forbidden
 Content-Type: application/fhir+json
 
 {
   "resourceType": "OperationOutcome",
+  "id": "forbidden",
   "issue": [{
-    "severity": "error",
-    "code": "login",
-    "diagnostics": "payertopayer export requires the caller UDAP hl7-b2b organization_id claim; it is missing"
+    "severity": "fatal",
+    "code": "forbidden",
+    "diagnostics": "Forbidden"
   }]
 }
 ```
@@ -197,7 +198,7 @@ An opt-out counts only while its `provision.period` is in force. Members left ou
 GET <base>/fhir/$export-status/<job-id>
 ```
 
-Served by Aidbox per the [FHIR Bulk Data status spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-status-request). `<job-id>` is the id at the end of the `Content-Location` from kick-off. A B2B client polls only jobs its own client started; another client's job returns `403`.
+Served by Aidbox per the [FHIR Bulk Data status spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-status-request). `<job-id>` is the id at the end of the `Content-Location` from kick-off. A B2B client polls only jobs its own client started. Another client's job and an unknown id return `403`.
 
 ### Parameters
 
@@ -206,8 +207,8 @@ Served by Aidbox per the [FHIR Bulk Data status spec](https://hl7.org/fhir/uv/bu
 | in progress | 202 | `X-Progress`, `Retry-After` | — |
 | completed | 200 | `Content-Type: application/json` | [Bulk Data manifest](https://hl7.org/fhir/uv/bulkdata/export.html#response---complete-status) |
 | failed | 500 | — | `BulkExportStatus` resource carrying `status="error"` and an `extension[BulkExportStatus.internal-error]` |
-| not found / expired | 404 | — | `OperationOutcome` |
-| started by another client | 403 | — | `OperationOutcome` |
+| cancelled | 404 | — | `OperationOutcome` |
+| unknown, or started by another client | 403 | — | `OperationOutcome` |
 
 An export that produces no files completes with `200`, but Aidbox leaves the `output` element out of the manifest instead of returning an empty array. This is what an export of a `MatchedMembers` Group with no members returns, so treat `200` as completion rather than waiting for `output`.
 
@@ -310,7 +311,7 @@ Body (one resource per line):
 DELETE <base>/fhir/$export-status/<job-id>
 ```
 
-Served by Aidbox per the [FHIR Bulk Data cancel spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-delete-request). Returns `202 Accepted` for a known job (running or terminal) and `404` for an unknown id. A B2B client cancels only jobs its own client started; another client's job returns `403`.
+Served by Aidbox per the [FHIR Bulk Data cancel spec](https://hl7.org/fhir/uv/bulkdata/export.html#bulk-data-delete-request). Returns `202 Accepted` for a known job (running or terminal) and `404` for a job that is already cancelled. A B2B client cancels only jobs its own client started. Another client's job and an unknown id return `403`.
 
 ### Example
 
@@ -340,15 +341,16 @@ HTTP/1.1 202 Accepted
 | 400 | Kick-off (interop) | Caller `_typeFilter` naming `ExplanationOfBenefit` |
 | 400 | Kick-off (interop) | `_since` after `_until` |
 | 400 | Kick-off (interop) | `_type` names a type outside US Core 6.1.0 and `ExplanationOfBenefit` ("_type includes resource types outside the Da Vinci data export: …"), or names no type at all ("_type must name at least one resource type") |
-| 401 | Kick-off (interop) | `payertopayer` export whose access token carries no UDAP HL7 B2B `organization_id` claim; the opt-in gate fails closed |
+| 401 | Kick-off (interop) | `payertopayer` export whose access token carries no UDAP HL7 B2B `organization_id` claim, when an access policy of the caller's own lets the request through |
+| 403 | Kick-off (Aidbox) | Any `exportType`: the access token carries no UDAP HL7 B2B `organization_id` claim, and the caller has no access policy of its own |
 | 403 | Kick-off (interop) | Any `exportType`: the Group's identifiers do not include the caller's UDAP HL7 B2B `organization_id`, or the caller has no such claim and is not in `INTEROP_ADMIN_CLIENT_IDS` |
 | 403 | Kick-off (interop) | No `_type`, and the token's scope reads none of the exportable types ("The token scope grants read access to no exportable resource types"). Without `_type` the export carries the exportable types the scope reads |
 | 422 | Kick-off (interop) | `exportType` is a recognized Da Vinci canonical this server does not yet translate |
 | 422 | Kick-off (interop) | Group `meta.profile` incompatible with `exportType` |
 | 422 | Kick-off (interop) | Group is inactive |
 | 404 | Kick-off (Aidbox) | `Group/<id>` not found |
-| 403 | Status / cancel (Aidbox) | The job was started by another client |
-| 404 | Status / cancel (Aidbox) | Unknown `<job-id>` or job expired |
+| 403 | Status / cancel (Aidbox) | Unknown `<job-id>`, or the job was started by another client |
+| 404 | Status / cancel (Aidbox) | The job is cancelled, or a caller with an access policy of its own sent an unknown `<job-id>` |
 | 422 | Kick-off (Aidbox) | Body fails `BulkExportProfile` validation (for example empty `parameter[]`) |
 | 500 | Status (Aidbox) | Background export failed; see `BulkExportStatus.extension[BulkExportStatus.internal-error]` |
 
