@@ -40,11 +40,13 @@ The `guidingcare` connector is scheduled for deprecation. See [Choosing a connec
 
 A request is routed by its service codes first and by its insurer second. Both halves are optional: with `services` only, this UM system is reached by the codes it reviews; with `insurer` only, by the payer whose requests it reviews in full; with both, by either. A request no config answers is reviewed by the payer itself.
 
-Identifier match is attempted first: every identifier of the insurer `Organization` is compared with `insurer.identifier` and with each `insurer.otherIdentifier`, and one match is enough. The `Organization` is taken from the submitted Bundle, or read from the payer's store when the Bundle does not carry it. System and value are compared as written, so `P-1` and `p-1` are different values. Reference match compares the last two path segments, so `Organization/payer-1` and `http://example.org/fhir/Organization/payer-1` are equivalent.
+Identifier match is attempted first: every identifier of the insurer `Organization` is compared with `insurer.identifier` and with each `insurer.otherIdentifier`, and one match is enough. The `Organization` is taken from the submitted Bundle, or read from the payer's store when the Bundle does not carry it. The `Organization`'s system and value are compared as written, so `P-1` and `p-1` are different values. In the config, spaces around a system or a value are not part of it, and an identifier whose system or value is blank names nobody: the config is stored and stays ready, but nothing is matched by that identifier. Reference match compares the last two path segments, so `Organization/payer-1` and `http://example.org/fhir/Organization/payer-1` are equivalent.
 
 An identifier here is a system and a value and nothing else. An `Identifier` copied from an `Organization` together with its `type` is [refused when the config is written](#refused-when-written).
 
 Name an identifier in one config only. When two configs name the same system and value, a request that carries it reaches one of them, the config whose `id` sorts last, and the service logs an error naming both. `GET /health` does not report it.
+
+When one `Organization` carries identifiers of two different configs, for example an NPI named by one and a payer id named by the other, the order of `Organization.identifier` decides: the first identifier that any config names is the match.
 
 ### The service-code map
 
