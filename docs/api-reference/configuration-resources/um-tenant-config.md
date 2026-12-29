@@ -162,6 +162,7 @@ An OAuth2 token is cached until it expires. When the UM system answers `401`, th
 <tr><td><code>pas.baseUrl</code></td><td>0..1</td><td>string</td><td>Base for <code>Claim/$submit</code>, <code>Claim/$inquire</code> and <code>$submit-attachment</code>. Defaults to <code>endpoint.baseUrl</code>. No trailing slash</td></tr>
 <tr><td><code>pas.operations.name</code></td><td>1..1</td><td>string</td><td><code>submit</code>, <code>inquire</code> or <code>submit-attachment</code></td></tr>
 <tr><td><code>pas.operations.url</code></td><td>1..1</td><td>string</td><td>Absolute URL, or a path appended to <code>pas.baseUrl</code>. An operation nobody names keeps the conformant default (<code>/Claim/$submit</code>, <code>/Claim/$inquire</code>, <code>/$submit-attachment</code>)</td></tr>
+<tr><td><code>pas.requestIdentifierSystem</code></td><td>0..1</td><td>uri</td><td>System of the identifier this UM system gives a request in its answers and finds it by. See <a href="#the-number-a-um-system-gives-a-request">the number a UM system gives a request</a></td></tr>
 <tr><td><code>dtr.baseUrl</code></td><td>0..1</td><td>string</td><td>Base for <code>Questionnaire/$questionnaire-package</code>, <code>Questionnaire/$next-question</code> and the <code>Questionnaire</code> / <code>ValueSet</code> searches. Absent: the plan's own Aidbox answers DTR for this reviewer's services. No trailing slash</td></tr>
 <tr><td><code>dtr.canonicalPrefixes</code></td><td>0..*</td><td>string</td><td>Questionnaire canonical prefixes this UM system owns. A DTR request naming one is routed here without looking at service codes</td></tr>
 <tr><td><code>crd.baseUrl</code></td><td>0..1</td><td>string</td><td>The vendor's CDS base; a hook is forwarded to <code>{baseUrl}/cds-services/{hook}</code>. No trailing slash</td></tr>
@@ -267,6 +268,34 @@ The transform elements above are consumed by the `guidingcare` connector. `pas-p
 
 A `ConceptMap` group may declare `unmapped` with `mode: "fixed"` to supply a default target. Targets with equivalence `unmatched` or `disjoint` are ignored.
 
+### The number a UM system gives a request
+
+A `pas-passthrough` UM system answers a delivery with a `ClaimResponse`, and Payerbox keeps one number from it: the number an update or a cancel of the same authorization is sent with, and the one the [status refresh on `$inquire`](../../prior-auth/um-integration.md#status-refresh-on-inquire) asks by. `pas.requestIdentifierSystem` says which element of the answer that number is.
+
+<table>
+<colgroup>
+<col style="width: 30%"><col style="width: 70%">
+</colgroup>
+<thead>
+<tr><th><code>pas.requestIdentifierSystem</code></th><th>The number</th></tr>
+</thead>
+<tbody>
+<tr><td>Named</td><td>The identifier of that system on the UM system's <code>ClaimResponse</code>, and nothing else. A <code>preAuthRef</code> on the same answer does not replace it</td></tr>
+<tr><td>Absent</td><td>The <code>preAuthRef</code>; without one, the identifier typed <code>authorization ID</code>; without one, the first identifier</td></tr>
+</tbody>
+</table>
+
+Name the system when the UM system finds a request by a number of its own that is not the first identifier of its answer, or when it sends a `preAuthRef` it does not take inquiries by.
+
+The system is compared as written: a trailing `/` makes it another system. Spaces around the configured value are not part of it, and an identifier whose value is blank is not a number.
+
+An answer without an identifier of the named system has no number. Payerbox does not fall back to another element:
+
+- the delivery keeps the id of the UM system's `ClaimResponse` in its place;
+- the status refresh does not ask the UM system, and `Claim/$inquire` answers from the stored `ClaimResponse`.
+
+So a system the UM system does not send turns the refresh off for this config: every `Claim/$inquire` keeps answering `queued` until a decision arrives another way. The config stays `ready`, and `GET /health` shows nothing.
+
 ## Examples
 
 {% tabs %}
@@ -297,7 +326,8 @@ A `ConceptMap` group may declare `unmapped` with `mode: "fixed"` to supply a def
     "baseUrl": "https://um.example.org/fhir/pas",
     "operations": [
       { "name": "submit", "url": "https://submit.example.org/fhir/claim/$submit" }
-    ]
+    ],
+    "requestIdentifierSystem": "https://um.example.org/request-number"
   },
   "dtr": {
     "baseUrl": "https://um.example.org/fhir/dtr",
@@ -309,7 +339,7 @@ A `ConceptMap` group may declare `unmapped` with `mode: "fixed"` to supply a def
 }
 ```
 
-This UM system is reached by the service codes that name `payer-1-um` in the plan's route map, rather than by `Claim.insurer`. It serves PAS under `/fhir/pas` but answers `$submit` on another host, has its own DTR endpoint, and has no CRD service — so the orders it reviews are answered locally with the questionnaire above.
+This UM system is reached by the service codes that name `payer-1-um` in the plan's route map, rather than by `Claim.insurer`. It serves PAS under `/fhir/pas` but answers `$submit` on another host, finds a request by the identifier of its `request-number` system, has its own DTR endpoint, and has no CRD service — so the orders it reviews are answered locally with the questionnaire above.
 
 {% endtab %}
 {% tab title="guidingcare" %}
