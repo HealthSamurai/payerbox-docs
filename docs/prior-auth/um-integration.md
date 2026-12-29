@@ -114,7 +114,12 @@ A line withdrawn with the `infoCancelled` modifier extension counts as a cancell
 
 By default `Claim/$inquire` answers from the stored `ClaimResponse`. With `inquireRefresh: true`, Payerbox queries the UM system for a live decision when the stored outcome is still `queued`, persists what it gets back (reduced as described under delivery when validation refuses part of it), and falls through to the stored response on any failure.
 
-The refresh also requires the stored `ClaimResponse` to already carry the UM system's key for the authorization: its `preAuthRef`, else an identifier the UM system gave its `ClaimResponse` (one typed `authorization ID` first, otherwise the first one with a value). A UM system that has not decided yet, or never sends `preAuthRef`, is asked by its own number for the request. A `pas-passthrough` UM system gets that identifier, system included, as the identifier of the inquiry `Claim`. Until the delivery leg has obtained a key, no UM query is made and `$inquire` answers from the stored response.
+The refresh also requires the stored `ClaimResponse` to already carry the UM system's key for the authorization. Which identifier that is depends on the UM system's [`UMTenantConfig`](../api-reference/configuration-resources/um-tenant-config.md):
+
+- with `pas.requestIdentifierSystem`, the identifier of that system on the `ClaimResponse`, and nothing else: a `preAuthRef` does not replace it, and without such an identifier there is no key;
+- without it, the `preAuthRef`, else an identifier the UM system gave its `ClaimResponse` (one typed `authorization ID` first, otherwise the first one with a value).
+
+So a UM system that has not decided yet, or never sends `preAuthRef`, is asked by its own number for the request. A `pas-passthrough` UM system gets that identifier, system included, as the identifier of the inquiry `Claim`. Until the delivery leg has obtained a key, no UM query is made and `$inquire` answers from the stored response.
 
 ## Decision notifications from the UM system
 
