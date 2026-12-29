@@ -114,7 +114,7 @@ A line withdrawn with the `infoCancelled` modifier extension counts as a cancell
 
 By default `Claim/$inquire` answers from the stored `ClaimResponse`. With `inquireRefresh: true`, Payerbox queries the UM system for a live decision when the stored outcome is still `queued`, persists what it gets back (reduced as described under delivery when validation refuses part of it), and falls through to the stored response on any failure.
 
-The refresh also requires the stored `ClaimResponse` to already carry the UM system's authorization id — a `preAuthRef`, or an identifier typed `authorization ID`. Until the delivery leg has obtained one, no UM query is made and `$inquire` answers from the stored response.
+The refresh also requires the stored `ClaimResponse` to already carry the UM system's number for the request. With [`pas.requestIdentifierSystem`](../api-reference/configuration-resources/um-tenant-config.md#the-number-a-um-system-gives-a-request) in the config that is the identifier of the named system and nothing else: a `preAuthRef` that arrives with a `queued` answer does not take its place, and the next refresh still asks by the same identifier. Without it: a `preAuthRef`, else the identifier typed `authorization ID`, else the first identifier. Until the delivery leg has obtained one, no UM query is made and `$inquire` answers from the stored response.
 
 ## Decision notifications from the UM system
 
