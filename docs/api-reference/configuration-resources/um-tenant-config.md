@@ -153,6 +153,10 @@ An OAuth2 token is cached until it expires. When the UM system answers `401`, th
 <tr><td><code>pas.baseUrl</code></td><td>0..1</td><td>string</td><td>Base for <code>Claim/$submit</code>, <code>Claim/$inquire</code> and <code>$submit-attachment</code>. Defaults to <code>endpoint.baseUrl</code>. No trailing slash</td></tr>
 <tr><td><code>pas.operations.name</code></td><td>1..1</td><td>string</td><td><code>submit</code>, <code>inquire</code> or <code>submit-attachment</code></td></tr>
 <tr><td><code>pas.operations.url</code></td><td>1..1</td><td>string</td><td>Absolute URL, or a path appended to <code>pas.baseUrl</code>. An operation nobody names keeps the conformant default (<code>/Claim/$submit</code>, <code>/Claim/$inquire</code>, <code>/$submit-attachment</code>)</td></tr>
+<tr><td><code>pas.insurer</code></td><td>0..1</td><td>BackboneElement</td><td>The payer as this UM system knows it. See <a href="#the-payer-as-the-um-system-knows-it">below</a></td></tr>
+<tr><td><code>pas.insurer.identifier</code></td><td>1..*</td><td>Identifier</td><td>The identifiers the UM system finds the payer by</td></tr>
+<tr><td><code>pas.insurer.name</code></td><td>0..1</td><td>string</td><td>The name to send. Absent: the name of the payer's own <code>Organization</code></td></tr>
+<tr><td><code>pas.requestIdentifierSystem</code></td><td>0..1</td><td>uri</td><td>The system of the identifier this UM system gives a request in its answers and finds it by afterwards. See <a href="#the-um-systems-own-number-for-a-request">below</a></td></tr>
 <tr><td><code>dtr.baseUrl</code></td><td>0..1</td><td>string</td><td>Base for <code>Questionnaire/$questionnaire-package</code>, <code>Questionnaire/$next-question</code> and the <code>Questionnaire</code> / <code>ValueSet</code> searches. Absent: the plan's own Aidbox answers DTR for this reviewer's services. No trailing slash</td></tr>
 <tr><td><code>dtr.canonicalPrefixes</code></td><td>0..*</td><td>string</td><td>Questionnaire canonical prefixes this UM system owns. A DTR request naming one is routed here without looking at service codes</td></tr>
 <tr><td><code>crd.baseUrl</code></td><td>0..1</td><td>string</td><td>The vendor's CDS base; a hook is forwarded to <code>{baseUrl}/cds-services/{hook}</code>. No trailing slash</td></tr>
@@ -180,6 +184,43 @@ How each leg behaves follows from which of its fields are set:
 A CRD hook carrying orders for several reviewers is split: each reviewer receives only its own orders, and the plan's Decision Service the rest. An order whose own codings name two reviewers cannot be split and stops the hook.
 
 DTR has one entry for every questionnaire, `/fhir/dtr/Questionnaire/...`: the reviewer follows from the canonical the request names (`dtr.canonicalPrefixes`) and then from its order codes. `/fhir/um/{id}/Questionnaire/...` names the reviewer explicitly.
+
+### The payer as the UM system knows it
+
+A UM system looks the payer up by an identifier of its own: a payer id it assigned, or an NPI under a type it expects. The payer's own `Organization` usually carries neither. `pas.insurer` says how this UM system knows the payer:
+
+```json
+"pas": {
+  "insurer": {
+    "identifier": [
+      {
+        "type": { "coding": [{ "system": "http://hl7.org/fhir/us/carin-bb/CodeSystem/C4BBIdentifierType", "code": "payerid" }] },
+        "system": "http://hl7.org/fhir/sid/us-npi",
+        "value": "1234567893"
+      }
+    ],
+    "name": "Payer One"
+  }
+}
+```
+
+With it, the `Organization` that `Claim.insurer` points at is sent to this UM system with these identifiers, and this name when one is given, on its own `id`, its declared profile and its `active` flag. Nothing else of the stored `Organization` is sent: not its type, addresses, contacts or its other identifiers. The same goes for the status inquiry. Every other resource of the request, the requesting `Organization` included, is sent as it is, and the stored `Organization` is not changed.
+
+Without `pas.insurer` the insurer is sent as stored.
+
+The setting has nothing to be applied to when the request does not carry or reference an insurer `Organization` (a `Claim.insurer` given by identifier alone): the request is then sent as the provider named the payer. An insurer with no name in the setting and none of its own is sent without one, and a warning is logged, since the PAS insurer profile requires a name.
+
+### The UM system's own number for a request
+
+Some UM systems give a request a number of their own in the answer to `Claim/$submit` and afterwards find the request by that number alone. `pas.requestIdentifierSystem` names the system of that identifier:
+
+```json
+"pas": { "requestIdentifierSystem": "https://um.example.org/request-number" }
+```
+
+With it, the identifier of that system on the UM system's `ClaimResponse` is the key the request is asked about by: a status inquiry carries it first among the inquiry `Claim`'s identifiers. A `preAuthRef` on the same answer does not replace it, and an answer that carries no identifier of that system has no key, so no status inquiry is made for it.
+
+Without the element the key is the `preAuthRef` when the answer has one, else an identifier typed `authorization ID`, else the first identifier of the answer.
 
 ## How each step is worked
 
@@ -233,7 +274,7 @@ A follow-up outside `accepts` is refused: see [Follow-ups the UM system does not
 </tbody>
 </table>
 
-The transform elements above are consumed by the `guidingcare` connector. `pas-passthrough` forwards the PAS Bundle unchanged and uses only routing, endpoint, the leg addresses and `inquireRefresh`.
+The transform elements above are consumed by the `guidingcare` connector. `pas-passthrough` does not map the request: it forwards the PAS Bundle, with the insurer as `pas.insurer` says when that is set, and uses only routing, endpoint, the leg addresses, `pas.insurer`, `pas.requestIdentifierSystem` and `inquireRefresh`.
 
 ### ConceptMap names
 
@@ -288,7 +329,17 @@ A `ConceptMap` group may declare `unmapped` with `mode: "fixed"` to supply a def
     "baseUrl": "https://um.example.org/fhir/pas",
     "operations": [
       { "name": "submit", "url": "https://submit.example.org/fhir/claim/$submit" }
-    ]
+    ],
+    "insurer": {
+      "identifier": [
+        {
+          "type": { "coding": [{ "system": "http://hl7.org/fhir/us/carin-bb/CodeSystem/C4BBIdentifierType", "code": "payerid" }] },
+          "system": "http://hl7.org/fhir/sid/us-npi",
+          "value": "1234567893"
+        }
+      ]
+    },
+    "requestIdentifierSystem": "https://um.example.org/request-number"
   },
   "dtr": {
     "baseUrl": "https://um.example.org/fhir/dtr",
@@ -486,6 +537,11 @@ A step named without what it needs:
 - `steps.pas.decision` `subscription` without `notification.clientId`;
 - `steps.pas.accepts` with `none` beside another operation.
 
+An element left out or misspelt:
+
+- `pas.insurer` without `identifier`, or with an `identifier` that is not a list;
+- any element the resource does not define, for example `pas.insurer.identifiers`.
+
 For these the `OperationOutcome` names the rule in `diagnostics`, for example `steps.dtr.mode proxy needs dtr.baseUrl`.
 
 The check is made on the write alone. A config Aidbox already holds is read and served as it is, whatever it contains, and is judged by the registry as described below. A script that writes the same config again at every rollout fails on a config that breaks a rule.
@@ -514,6 +570,7 @@ In the table below a gap makes a config `invalid` when it was never valid in the
 <tr><td><code>services</code> present without <code>services.code</code></td><td>Warning — config stays ready, but nothing is routed to it by service code</td></tr>
 <tr><td><code>services.conceptMap</code> not readable</td><td>Warning — config stays ready; routing by code starts working once the map is there</td></tr>
 <tr><td><code>defaults.authRequester</code> absent</td><td>Warning — config stays ready; delivery fails unless the request supplies the value</td></tr>
+<tr><td><code>pas.insurer</code> with no identifier that has a <code>value</code></td><td>Warning — config stays ready; the insurer is sent as stored</td></tr>
 </tbody>
 </table>
 
