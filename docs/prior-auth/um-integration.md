@@ -1,23 +1,42 @@
 ---
-description: Forwarding PAS prior authorization requests to the payer's utilization management system.
+description: Delegating prior authorization to the payer's utilization management system, across CRD, DTR and PAS.
 ---
 
 # UM System Integration
 
 Payerbox does not adjudicate. [`Claim/$submit`](../api-reference/operations/claim-submit.md) validates and stores the request, returns a `ClaimResponse` with `outcome = "queued"`, and forwards it to the payer's utilization management (UM) system, which produces the authoritative decision. Payerbox writes that decision back onto the same `ClaimResponse`, where [`Claim/$inquire`](../api-reference/operations/claim-inquire.md) and [Event Notifications](event-notifications.md) pick it up.
 
-Forwarding is enabled per payer by a [`UMTenantConfig`](../api-reference/configuration-resources/um-tenant-config.md) resource. With no matching config, Payerbox stores the request and returns `queued` — the UM leg is simply skipped.
+Forwarding is enabled by a [`UMTenantConfig`](../api-reference/configuration-resources/um-tenant-config.md) resource — one per UM system, holding where it is, how to authenticate to it, and which services it reviews. With no matching config, Payerbox stores the request and returns `queued` — the UM leg is simply skipped.
+
+A plan may delegate part of its utilization management rather than all of it: one vendor reviews imaging, another musculoskeletal surgery, the plan reviews the rest. The same record then also serves the two steps before PAS — [CRD](crd.md) hooks and [DTR](dtr/README.md) questionnaires for those services are answered by the vendor that will decide them, so the provider sees one plan and never has to know who reviews what.
 
 ## What Payerbox covers
 
-- **Per-payer routing.** `Claim.insurer` is matched against the tenant's Organization reference or identifier. Turning forwarding on for one payer is a data change, not a deploy.
+- **Routing by service, or by payer.** A `ConceptMap` of service codes names the reviewer per code; `Claim.insurer` matched against the tenant's Organization reference or identifier covers a payer delegated in full. Both are data: moving a service from one reviewer to another is an edit, not a deploy.
+- **One reviewer for all three steps.** CRD hooks and DTR questionnaires for a delegated service go to the UM system that will decide the authorization, or are answered locally on its behalf when it has no such endpoint of its own.
 - **Two connectors out of the box** — HealthEdge GuidingCare, and any UM system that itself implements Da Vinci PAS.
 - **Asynchronous delivery** through a FHIR `Task` outbox with retries, backoff and lease recovery, so `$submit` latency never depends on the UM system.
 - **Ambiguous outcomes reconciled, not re-sent** — a timeout after the UM system may have accepted the request is resolved by lookup, never by a blind second submission.
 - **Runtime-editable mapping.** Payer-specific code translation lives in `ConceptMap` resources; secrets are referenced by environment-variable name and never stored in the config.
 - **Initial, update and cancel** submissions forwarded as separate deliveries, ordered against the prior authorization.
 
+## Which reviewer a request belongs to
+
+One rule answers that question for all three steps, from the request itself — the service codings of its claim lines or orders, or the questionnaire canonical it names:
+
+1. **The service codes.** Each `UMTenantConfig` names the plan's route map (`services.conceptMap`) and its own code in it (`services.code`). The codes that resolve to that code are the services it reviews. Claim lines are read on both `item.productOrService` and `item.revenue`, each in its own pool of groups.
+2. **The insurer.** A request no code answers falls back to matching `Claim.insurer`, as before.
+3. **The plan itself.** A request neither answers is reviewed locally: stored and returned `queued`, with no UM leg.
+
+A destination the map names but no `UMTenantConfig` exists for is the plan itself — that is how a map says "these services are reviewed here", and it is also what `group.unmapped` supplies for every code the map does not list.
+
+Two refusals protect the provider from a silent wrong answer: a request whose lines or orders belong to **different** reviewers is refused as one to submit separately, and a code the map sends to **two** reviewers is refused as a map to correct. Follow-ups never re-route — an `update`, a `cancel` or an attachment inherits the reviewer of the authorization it changes, so editing the map cannot split an authorization in flight.
+
+Full element reference and the map's shape: [`UMTenantConfig`](../api-reference/configuration-resources/um-tenant-config.md#the-service-code-map).
+
 ## Choosing a connector
+
+The `connector` governs the PAS leg — how a submission is delivered and how its decision is read. The CRD and DTR legs are plain FHIR relays and are the same for either value.
 
 | `connector` | Use when | Wire contract |
 |---|---|---|
@@ -51,6 +70,16 @@ Update and cancel deliveries wait until the prior authorization's own delivery h
 By default `Claim/$inquire` answers from the stored `ClaimResponse`. With `inquireRefresh: true`, Payerbox queries the UM system for a live decision when the stored outcome is still `queued`, persists anything it gets back, and falls through to the stored response on any failure.
 
 The refresh also requires the stored `ClaimResponse` to already carry the UM system's authorization id — a `preAuthRef`, or an identifier typed `authorization ID`. Until the delivery leg has obtained one, no UM query is made and `$inquire` answers from the stored response.
+
+## CRD and DTR for delegated services
+
+Both legs are plain FHIR relays over the same channel as PAS — the same `endpoint.auth`, headers and timeouts — and both fall back to the plan when the UM system has no endpoint of its own.
+
+**CRD.** A hook's draft orders are split by reviewer. Each UM system with `crd.baseUrl` receives the hook narrowed to its own orders at `{crd.baseUrl}/cds-services/{hook}`, and its cards and `ext-coverage-information` system actions are returned to the EHR among the rest. A UM system with only `crd.questionnaire` has its orders answered locally: authorization needed, with that questionnaire canonical in the assertion, so the EHR launches DTR straight at the vendor's questionnaire. Orders nobody delegates go to the plan's [Decision Service](crd.md#decision-service) as before. An order whose own codings name two reviewers cannot be split and stops the hook.
+
+**DTR.** `/fhir/dtr/Questionnaire/$questionnaire-package`, `/fhir/dtr/Questionnaire/$next-question` and the `Questionnaire` / `ValueSet` searches are one entry for every questionnaire, whoever serves it: the reviewer follows from the canonical the request names (`dtr.canonicalPrefixes`) and then from its order codes. A UM system with `dtr.baseUrl` gets the call as it came; otherwise the plan's own Aidbox answers it, which is also what happens for a service nobody delegates. `/fhir/um/{id}/Questionnaire/...` addresses one reviewer explicitly.
+
+A forwarded hook's resources are validated and stored by Payerbox before the split, as any hook's are. The DTR relay stores nothing: a questionnaire a UM system serves stays its own, and the QuestionnaireResponse comes back to Payerbox with the PAS submission.
 
 ## Operating
 
