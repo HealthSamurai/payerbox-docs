@@ -32,12 +32,21 @@ The `guidingcare` connector is scheduled for deprecation. See [Choosing a connec
 <tr><td><code>insurer.reference</code></td><td>0..1</td><td>string</td><td>Organization reference matched against <code>Claim.insurer</code></td></tr>
 <tr><td><code>insurer.identifier.system</code></td><td>0..1</td><td>uri</td><td>Identifier system matched against the submitted insurer Organization</td></tr>
 <tr><td><code>insurer.identifier.value</code></td><td>0..1</td><td>string</td><td>Identifier value</td></tr>
+<tr><td><code>insurer.otherIdentifier</code></td><td>0..*</td><td>BackboneElement</td><td>Other identifiers the same payer is named by, for example a payer id next to an NPI, or a number that differs between environments. Each is matched as <code>insurer.identifier</code> is</td></tr>
+<tr><td><code>insurer.otherIdentifier.system</code></td><td>1..1</td><td>uri</td><td>Identifier system</td></tr>
+<tr><td><code>insurer.otherIdentifier.value</code></td><td>1..1</td><td>string</td><td>Identifier value</td></tr>
 </tbody>
 </table>
 
 A request is routed by its service codes first and by its insurer second. Both halves are optional: with `services` only, this UM system is reached by the codes it reviews; with `insurer` only, by the payer whose requests it reviews in full; with both, by either. A request no config answers is reviewed by the payer itself.
 
-Identifier match is attempted first and requires the insurer `Organization` to be present in the submitted Bundle. Reference match compares the last two path segments, so `Organization/payer-1` and `http://example.org/fhir/Organization/payer-1` are equivalent.
+Identifier match is attempted first: every identifier of the insurer `Organization` is compared with `insurer.identifier` and with each `insurer.otherIdentifier`, and one match is enough. The `Organization` is taken from the submitted Bundle, or read from the payer's store when the Bundle does not carry it. The `Organization`'s system and value are compared as written, so `P-1` and `p-1` are different values. In the config, spaces around a system or a value are not part of it, and an identifier whose system or value is blank names nobody: the config is stored and stays ready, but nothing is matched by that identifier. Reference match compares the last two path segments, so `Organization/payer-1` and `http://example.org/fhir/Organization/payer-1` are equivalent.
+
+An identifier here is a system and a value and nothing else. An `Identifier` copied from an `Organization` together with its `type` is [refused when the config is written](#refused-when-written).
+
+Name an identifier in one config only. When two configs name the same system and value, a request that carries it reaches one of them, the config whose `id` sorts last, and the service logs an error naming both. `GET /health` does not report it.
+
+When one `Organization` carries identifiers of two different configs, for example an NPI named by one and a payer id named by the other, the order of `Organization.identifier` decides: the first identifier that any config names is the match.
 
 ### The service-code map
 
@@ -312,7 +321,10 @@ This UM system is reached by the service codes that name `payer-1-um` in the pla
   "connector": "guidingcare",
   "insurer": {
     "reference": "Organization/payer-2",
-    "identifier": { "system": "http://hl7.org/fhir/sid/us-npi", "value": "9999999953" }
+    "identifier": { "system": "http://hl7.org/fhir/sid/us-npi", "value": "9999999953" },
+    "otherIdentifier": [
+      { "system": "http://payer-2.example.net/payer-id", "value": "PAYER2" }
+    ]
   },
   "endpoint": {
     "baseUrl": "https://um-gateway.example.net/epa",
@@ -487,6 +499,12 @@ A step named without what it needs:
 - `steps.pas.accepts` with `none` beside another operation.
 
 For these the `OperationOutcome` names the rule in `diagnostics`, for example `steps.dtr.mode proxy needs dtr.baseUrl`.
+
+An insurer identifier in another shape:
+
+- an `insurer.otherIdentifier` entry without `system` or without `value`, or `insurer.otherIdentifier` written as one object and not as a list;
+- `insurer.identifier` written as a list: it holds one identifier, the rest go to `insurer.otherIdentifier`;
+- an element other than `system` and `value` in either, such as `type`.
 
 The check is made on the write alone. A config Aidbox already holds is read and served as it is, whatever it contains, and is judged by the registry as described below. A script that writes the same config again at every rollout fails on a config that breaks a rule.
 
