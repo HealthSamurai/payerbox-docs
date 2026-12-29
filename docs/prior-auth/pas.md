@@ -102,7 +102,7 @@ FHIR_VALIDATION_LENIENT=true
 
 In lenient mode, findings that do not affect the integrity of the submission — terminology display-name mismatches and referenced-resource profile mismatches — are logged as warnings instead of rejecting the request, and a `422` response body carries only the blocking findings. Structural errors, profile violations, and references to resources missing from the Bundle still reject the submission.
 
-A display-name mismatch is handled by removing the label, not by ignoring the finding: the display texts validation calls wrong are taken out of the request, the codes kept, and the request is validated again and stored without them. So in lenient mode a stored resource can differ from the one sent by a missing `display`; no code is changed.
+A display-name mismatch is handled by removing the label, not by ignoring the finding: the display texts validation calls wrong are taken out of the request, the codes kept, and the request is validated again and stored without them. So in lenient mode a stored resource can differ from the one sent by a missing `display`; no code is changed. The same is done for any coding refused under a terminology binding, whatever the refusal says: a wrong label is sometimes reported in words about the code system. A code that is itself outside the value set is refused again on the second validation, and the request is rejected.
 
 The flag is about what providers send. A decision coming back from the UM system is treated this way regardless of it, because there is nobody to return it to: see [UM System Integration](um-integration.md).
 
