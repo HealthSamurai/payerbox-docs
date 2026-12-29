@@ -106,7 +106,7 @@ Multi-tenancy uses Aidbox **Multibox** mode when one Payerbox deployment serves 
 
 ## Production deployment
 
-Standard pattern: each image runs as a separate Kubernetes Deployment behind an Ingress. Postgres is managed (RDS, Cloud SQL, AlloyDB, Azure Database). Object storage is S3, GCS, or Azure Blob. IdP is the payer's existing OIDC provider.
+Standard pattern: each image runs as a separate Kubernetes Deployment behind a Gateway API route or an Ingress. Postgres is managed (RDS, Cloud SQL, AlloyDB, Azure Database). Object storage is S3, GCS, or Azure Blob. IdP is the payer's existing OIDC provider.
 
 See [Deploy](deploy.md) for runbooks.
 
